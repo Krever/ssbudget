@@ -12,6 +12,7 @@ import ssbudget.backend.auth.McpTokenService
 import ssbudget.backend.banking.{CategorizationService, RuleEngineService}
 import ssbudget.backend.db.Repositories
 import ssbudget.backend.db.repository.RepositorySpec
+import ssbudget.backend.service.AppClock
 import ssbudget.shared.model.*
 
 import java.time.Instant
@@ -55,8 +56,8 @@ class McpRoutesSpec extends RepositorySpec {
   private def fixtures: IO[(Repositories, HttpApp[IO])] = {
     val repos  = Repositories.fromTransactor(xa)
     val engine = new RuleEngineService(repos)
-    val tools  = new CategorizationTools(repos, new CategorizationService(repos, engine))
-    val server = new McpServer(tools.all, List(CategorizationGuide.prompt), CategorizationGuide.instructions)
+    // The server as the app makes it: its tool list is the full power of a token.
+    val server = McpGuide.server(repos, new CategorizationService(repos, engine), AppClock.fixed(at))
     val auth   = new McpTokenService(repos.mcpTokens)
     for {
       made <- auth.create("test")
@@ -289,7 +290,7 @@ class McpRoutesSpec extends RepositorySpec {
       } yield json.hcursor.downField("error").get[Int]("code") shouldBe Right(McpServer.MethodNotFound)
     }
 
-    "the token gives the categorization tools and no others" in {
+    "the token gives the categorization and tagging tools and no others" in {
       for {
         (_, app) <- fixtures
         json     <- app.run(post(rpc("tools/list"), bearer())).flatMap(_.as[Json])
@@ -305,9 +306,22 @@ class McpRoutesSpec extends RepositorySpec {
           "delete_rule",
           "set_categories",
           "create_category",
+          "find_transactions",
+          "list_tags",
+          "create_tag",
+          "rename_tag",
+          "tag_transactions",
+          "untag_transactions",
         )
         val readOnly = tools.filter(_("annotations").flatMap(_.hcursor.get[Boolean]("readOnlyHint").toOption).contains(true))
-        readOnly.flatMap(_("name")).flatMap(_.asString).toSet shouldBe Set("list_uncategorized", "list_categories", "list_rules", "preview_rule")
+        readOnly.flatMap(_("name")).flatMap(_.asString).toSet shouldBe Set(
+          "list_uncategorized",
+          "list_categories",
+          "list_rules",
+          "preview_rule",
+          "find_transactions",
+          "list_tags",
+        )
       }
     }
 

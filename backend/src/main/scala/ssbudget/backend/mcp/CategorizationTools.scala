@@ -14,9 +14,9 @@ import ssbudget.shared.rules.RuleMatcher
 
 import java.util.UUID
 
-/** The MCP tools for transaction categorization, and nothing more. This list is the full power of an MCP token: it can read transactions, categories
-  * and rules, and it can change categories and rules. There is deliberately no tool that deletes a category, reads a balance or touches a different
-  * part of the app.
+/** The MCP tools for transaction categorization. With [[TaggingTools]], this list is the full power of an MCP token: it can read transactions,
+  * categories and rules, and it can change categories and rules (and tags, there). There is deliberately no tool that deletes a category, reads a
+  * balance or touches a different part of the app.
   *
   * All writes go through [[CategorizationService]], the same code that the web UI calls.
   */
@@ -281,15 +281,15 @@ object CategorizationTools {
   /** How many transactions a preview lists in full. The counts always cover all of them. */
   val MaxPreviewSample = 40
 
-  private type ToolResult = IO[Either[String, Json]]
+  private[mcp] type ToolResult = IO[Either[String, Json]]
 
   final private case class Assignment(transactionId: BankTransactionId, categoryId: Option[CategoryId]) derives Decoder
 
   /** Reads one argument. A missing key and `null` are both "not given" for an `Option`. */
-  private def arg[T: Decoder](args: JsonObject, name: String): Either[String, T] =
+  private[mcp] def arg[T: Decoder](args: JsonObject, name: String): Either[String, T] =
     args(name).getOrElse(Json.Null).as[T].leftMap(f => s"Invalid `$name`: ${f.getMessage}")
 
-  private def schema(properties: (String, Json)*)(required: String*): Json =
+  private[mcp] def schema(properties: (String, Json)*)(required: String*): Json =
     Json.obj(
       "type"                 := "object",
       "properties"           := Json.obj(properties*),

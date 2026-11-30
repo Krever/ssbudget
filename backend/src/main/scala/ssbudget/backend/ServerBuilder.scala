@@ -23,8 +23,8 @@ import ssbudget.backend.banking.{
   TransactionImportService,
 }
 import ssbudget.backend.db.Repositories
-import ssbudget.backend.mcp.{CategorizationGuide, CategorizationTools, McpRoutes, McpServer}
-import ssbudget.backend.service.{BudgetSnapshotService, BudgetSnapshotTrigger, CurrencyService}
+import ssbudget.backend.mcp.{McpGuide, McpRoutes}
+import ssbudget.backend.service.{AppClock, BudgetSnapshotService, BudgetSnapshotTrigger, CurrencyService}
 import ssbudget.shared.api.HealthEndpoint
 
 /** Reusable server builder for production and testing */
@@ -146,10 +146,7 @@ object ServerBuilder {
 
         // The MCP endpoint is always there, and closed: a request passes only with a token that was made on the Settings page.
         // `testMode` has no effect on it.
-        val mcpRoutes = {
-          val tools = new CategorizationTools(repos, categorization)
-          McpRoutes.make(mcpTokens, new McpServer(tools.all, List(CategorizationGuide.prompt), CategorizationGuide.instructions))
-        }
+        val mcpRoutes = McpRoutes.make(mcpTokens, McpGuide.server(repos, categorization, AppClock.system))
 
         // Static file routes for production (serves frontend build)
         val staticRoutes = StaticRoutes.make(staticDir)

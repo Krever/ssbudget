@@ -1,8 +1,8 @@
-# MCP server: transaction categorization
+# MCP server: categorization and tags
 
 The backend has an MCP endpoint at `/mcp`. An assistant (Claude Code, for example) uses it to categorize bank transactions with you:
 it reads a batch of uncategorized transactions, proposes rules and manual categories, waits for your confirmation, applies them, and
-repeats.
+repeats. It also puts tags on the transactions of one event (a trip, Christmas), so that the app can show what the event cost.
 
 The endpoint refuses all requests until you make an access token.
 
@@ -19,14 +19,15 @@ The endpoint refuses all requests until you make an access token.
 
    The token is shown this one time. If you lose it, revoke it and make a new one.
 3. In Claude Code, start the procedure with the prompt `/mcp__ssbudget__categorize_transactions`, or ask "categorize my ssbudget
-   transactions".
+   transactions". For tags: `/mcp__ssbudget__tag_transactions`, or ask "tag the transactions of my trip to Łódź".
 
 The table in **MCP access** lists each token with its name, the date it was made and when it was last used. **Revoke** removes it; the
 client that uses it loses access with its next request. Make one token for each client, so that you can revoke one and keep the others.
 
 ## What the server gives
 
-One prompt, `categorize_transactions`: the procedure (`CategorizationGuide`).
+Two prompts: `categorize_transactions` (`CategorizationGuide`) and `tag_transactions` (`TaggingGuide`). The server is put together in
+`McpGuide`.
 
 | Tool                 | Writes | Function                                                                                   |
 |----------------------|--------|--------------------------------------------------------------------------------------------|
@@ -39,8 +40,15 @@ One prompt, `categorize_transactions`: the procedure (`CategorizationGuide`).
 | `delete_rule`        | yes    | Remove a rule                                                                               |
 | `set_categories`     | yes    | Manual category for up to 100 transactions; all or none                                     |
 | `create_category`    | yes    | New category (name only)                                                                    |
+| `find_transactions`  | no     | Transactions of ANY time by days (`from`, `to`), text, account; internal transfers optional |
+| `list_tags`          | no     | Tags with their totals, first and last day, and the split by category                       |
+| `create_tag`         | yes    | New tag (name only)                                                                         |
+| `rename_tag`         | yes    | New name for a tag                                                                          |
+| `tag_transactions`   | yes    | One tag on up to 100 transactions; all or none                                              |
+| `untag_transactions` | yes    | Takes one tag off up to 100 transactions; all or none                                       |
 
-All writes go through `CategorizationService`, the same code as the web UI.
+The category writes go through `CategorizationService`, and the tag writes through `TagService`: the same code as the web UI. A tag
+cannot be deleted over MCP; that is done in the app.
 
 ## Security model
 
@@ -61,11 +69,14 @@ The endpoint is a second door into an internet-facing app, so it is built to be 
   one line a minute at most, with the client address.
 - **No browser access.** A request with an `Origin` header is refused (the DNS-rebinding guard of the MCP specification), and there are
   no CORS headers. Because cookies are not read, a web page cannot use your login against this endpoint.
-- **Least privilege.** The token gives the nine tools above and nothing else: no balances, no periods, no database export or import, no
-  reset, no category delete. The raw bank payload of a transaction (`rawJson`) is not returned.
+- **Least privilege.** The token gives the fifteen tools above and nothing else: no balances, no periods, no database export or import,
+  no reset, no category delete, no tag delete. The raw bank payload of a transaction (`rawJson`) is not returned.
+- **What a token can read and write** (the owner's decision of 2026-11-30, when tags came): it reads ANY transaction, of any date, with
+  no limit on the range; it writes categories, rules and tags. The tags have no effect on the budgets or on free money.
 - **Database import.** An imported database brings its own `mcp_tokens` table: tokens of the imported file work, and the tokens
   that existed before are gone.
-- **Limits.** POST only, one JSON-RPC message per request, body at most 256 kB, at most 100 assignments per call, rule criteria are
+- **Limits.** POST only, one JSON-RPC message per request, body at most 256 kB, at most 100 assignments or tag links per call, at most
+  200 rows from one `find_transactions` call, rule criteria are
   validated (a blank text criterion, which matches everything, is refused).
 - **Audit.** Each write tool call is logged with the name of the token and the arguments (`[mcp] token 'laptop': create_rule {...}`).
 - **Transport.** `force_https = true` in `fly.toml`; never use the token on a plain `http://` URL other than localhost.
@@ -76,7 +87,7 @@ What the server cannot do for you:
   as such so that the client asks for permission. The server cannot know that a person agreed. Do not put the write tools of this
   server on an always-allow list.
 - **Prompt injection.** A counterparty name or a transfer title is text from other people. The procedure and the server instructions
-  tell the assistant to treat it as data, and the tools limit the damage to wrong categories, which you can correct. They cannot move
+  tell the assistant to treat it as data, and the tools limit the damage to wrong categories and tags, which you can correct. They cannot move
   money or read other data.
 - **The token on your machine** is as safe as the place where you keep it. `claude mcp add` writes it to the Claude Code
   configuration file in your home directory. Tokens do not expire: revoke the ones you do not use.
