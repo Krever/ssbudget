@@ -49,7 +49,8 @@ object Routes {
     val periods           = new PeriodService(repos, clock)
     val accounts          = new AccountService(repos, clock)
     val categories        = new CategoryService(repos, categorySummaries, ruleEngine, clock)
-    val transactions      = new TransactionQueryService(repos)
+    val details           = new TransactionDetails(repos)
+    val transactions      = new TransactionQueryService(repos, details)
     val backup            = new BackupService(xa, dbPath)
 
     def validateSession(tokenOpt: Option[String]): IO[Either[ApiError, Unit]] =
@@ -124,7 +125,9 @@ object Routes {
         transactions.list(acc, month, cat, hide, sort, asc, limit, q)
       },
       read(Endpoints.transactions.months)(_ => repos.bankTransactions.distinctMonths()),
-      route(Endpoints.transactions.setCategory) { case (id, dto) => categorization.setCategory(id, dto.categoryId) },
+      route(Endpoints.transactions.setCategory) { case (id, dto) =>
+        categorization.setCategory(id, dto.categoryId).flatMap(_.traverse(details.enrichOne))
+      },
       route(Endpoints.transactions.setNote) { case (id, dto) => transactions.setNote(id, dto) },
       // Categories
       read(Endpoints.categories.list)(_ => repos.categories.findAll),

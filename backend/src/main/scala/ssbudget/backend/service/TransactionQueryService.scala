@@ -10,8 +10,10 @@ import ssbudget.shared.model.*
 
 import java.time.Instant
 
-/** The transaction list of the Transactions page: the filters, the free-text search, and the note of a transaction. */
-class TransactionQueryService(repos: Repositories) {
+/** The transaction list of the Transactions page: the filters, the free-text search, and the note of a transaction. Each transaction it gives carries
+  * its tags and its amount in the primary currency (`TransactionDetails`).
+  */
+class TransactionQueryService(repos: Repositories, details: TransactionDetails) {
 
   /** Cap the number of rows shipped to the browser; the response carries the true total so the UI can prompt the user to narrow filters. */
   private val transactionPageCap = 500
@@ -58,7 +60,9 @@ class TransactionQueryService(repos: Repositories) {
                            TransactionListResponse(items, total, sums.map { case (cur, cents) => Money(cents, cur) })
                          }
                      }
-    } yield res
+      items     <- details.enrich(res.items)
+      near      <- details.enrich(res.near)
+    } yield res.copy(items = items, near = near)
   }
 
   /** The free-text path. The match is diacritic-folded and typo-tolerant, neither of which SQL can express, so it runs in memory: pull every row the
@@ -113,7 +117,7 @@ class TransactionQueryService(repos: Repositories) {
                   case None     => IO.pure(Left(ApiError.notFound(s"Transaction not found: ${id.value}")))
                   case Some(tx) =>
                     val cleaned = dto.note.map(_.trim).filter(_.nonEmpty) // blank note clears it
-                    repos.bankTransactions.setNote(id, cleaned).as(Right(tx.copy(note = cleaned)))
+                    repos.bankTransactions.setNote(id, cleaned) *> details.enrichOne(tx.copy(note = cleaned)).map(Right(_))
                 }
     } yield result
 }
