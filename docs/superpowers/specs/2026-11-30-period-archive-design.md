@@ -1,6 +1,6 @@
 # The Dashboard of a closed period — design
 
-Date: 2026-11-30. Status: draft for the owner's review.
+Date: 2026-11-30. Status: approved by the owner, 2026-11-30.
 
 ## Intent
 
@@ -91,6 +91,21 @@ with the Periods page. Everything the live Dashboard reads from "now" reads that
 - **The period's own data** as stored: planned saving, expected end, the manual overrides of that period, the daily free-money record of that
   period (closed periods keep what they were recorded with).
 - **Transactions** as they are now (non-goal above), in the window of that period (`PeriodWindow`).
+
+### 2a. One boundary rule for balances (owner's decision, 2026-11-30)
+
+`BalanceHistory.asOf(account, at)` is the one function for the balance at a period boundary (Periods page, baselines, daily record, and now
+the archive). Today its rule is mixed: a balance recorded on the boundary day before the instant `at` is used as it is, while the ledger part
+stops at the end of the day before. A sync on the close morning thus puts that morning's bookings into the old period's end balance.
+
+It becomes a pure day rule: **the balance at the end of day D (= the day before the boundary instant) is the last record taken on or before
+day D, carried forward by the ledger of the later days up to D; with no such record, the first record carried back by the ledger** (as today).
+A record taken on the boundary day is not used for the old period's end. Every boundary is then "the end of the last day".
+
+Effects, accepted by the owner: a morning sync on the close day no longer refines an end balance; the end balances of past periods whose close
+day had an early record, and the baseline of the open period, can move a little. The recorded days of closed periods (`daily_budget_snapshots`)
+do not change. `BalanceHistorySpec` and the tests of its users are updated to the new rule; a new test pins it (a record on the boundary day
+before the instant is not used).
 
 ### 3. Server: one read
 
