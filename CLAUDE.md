@@ -42,7 +42,7 @@ on each closed row.
 **Accounts ledger** (Dashboard) - one table of groups by account type (spending, on hold, savings, investments; a group with no
 account is not shown). The heading row of a group carries
 its totals, so there are no "Total" rows. Every amount is in the primary currency so that a column reads down; the own currency of a
-foreign account is the small line under its balance. Spending accounts have no change figure. Spending accounts with a small balance fold into one line. The strip under the
+foreign account is the small line under its balance, and under its change. Spending accounts have no change figure. Spending accounts with a small balance fold into one line. The strip under the
 table holds what the period did: saved, market result, net worth.
 
 **Accounts page** - the same ledger, for the management of accounts: one table in a narrow centred column, a heading row for each

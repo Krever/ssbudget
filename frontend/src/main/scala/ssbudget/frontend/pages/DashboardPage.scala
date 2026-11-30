@@ -524,10 +524,18 @@ object DashboardPage {
     def accountRow(a: Account, changeCell: HtmlElement): HtmlElement =
       tr(cls := (if isEditing && a.isManual then "table-info" else ""), nameCell(a), changeCell, balanceCell(a))
 
+    // A foreign savings account says its own currency under the change, as under the balance: the figure above is in the primary currency.
+    def ownChange(a: Account): Option[HtmlElement] =
+      Option
+        .when(a.currency != primary)(baselines.get(a.id).map(b => a.balanceCents - b.amountCents).filter(_ != 0))
+        .flatten
+        .map(cents => span(cls := "ledger-sub", s"${MoneyFormatter.formatSigned(cents)} ${a.currency.code}"))
+
     // A foreign savings account also shows what the rate did, under the change: that part is in the market result.
     def changeCell(a: Account): HtmlElement = td(
       cls := "ledger-num",
       change(a).filter(_ != 0).map(signedSpan),
+      ownChange(a),
       effects
         .get(a.id)
         .filter(_ != 0)
