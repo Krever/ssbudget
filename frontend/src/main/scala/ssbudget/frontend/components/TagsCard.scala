@@ -158,7 +158,7 @@ object TagsCard {
         case false =>
           List(
             div(
-              cls := "card-body p-0",
+              cls := "card-body p-0 table-responsive-md",
               table(
                 cls := "table table-sm table-hover align-middle mb-0",
                 thead(tr(th("Tag"), th("Days"), th(cls := "text-end", "Tx"), th(cls := "text-end", "Spent"), th("Where it went"))),

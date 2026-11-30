@@ -165,6 +165,9 @@ object PeriodsPage {
   /** Columns: the disclosure caret + Start, Days, In, Out, Net, Saved, Market, End balance, Free money, and the status. */
   private val historyColumns = 10
 
+  /** A column that a phone does not show: there the table keeps the start, net, saved and free money (see CLAUDE.md). */
+  private val DesktopOnly = "d-none d-md-table-cell"
+
   /** What was owned at the end of each listed period (see [[NetWorthChart]]). It shows when the periods are loaded and there are two or more. */
   private def netWorthCard(summaries: Signal[LoadingState[List[PeriodSummary]]]): HtmlElement =
     div(
@@ -190,15 +193,15 @@ object PeriodsPage {
       cls := "card",
       div(cls := "card-header py-2", div("Period History")),
       div(
-        cls   := "card-body p-0",
+        cls   := "card-body p-0 table-responsive-md",
         table(
           cls := "table table-sm table-hover mb-0 align-middle",
           thead(
             tr(
               th(cls  := "ps-3", "Start"),
-              th(cls  := "text-end", "Days"),
-              th(cls  := "text-end", "In"),
-              th(cls  := "text-end", "Out"),
+              th(cls  := s"text-end $DesktopOnly", "Days"),
+              th(cls  := s"text-end $DesktopOnly", "In"),
+              th(cls  := s"text-end $DesktopOnly", "Out"),
               th(cls  := "text-end", "Net"),
               th(
                 cls   := "text-end",
@@ -206,13 +209,13 @@ object PeriodsPage {
                 "Saved",
               ),
               th(
-                cls   := "text-end",
+                cls   := s"text-end $DesktopOnly",
                 title := "What the market did to the investment accounts in the period (their change less what was moved; spend and income inside the " +
                   "investment account are in it) and what the exchange rate did to the accounts in other currencies, and the value of the investments " +
                   "at its end",
                 "Market",
               ),
-              th(cls  := "text-end", "End balance"),
+              th(cls  := s"text-end $DesktopOnly", "End balance"),
               th(cls  := "text-end", title := "Free money on each day of the period, and its last value", "Free money"),
               th(cls  := "pe-3", ""),
             ),
@@ -265,17 +268,17 @@ object PeriodsPage {
           span(cls := "text-muted me-1", if isExpanded then "▾" else "▸"),
           Formatting.formatDate(s.period.startDate),
         ),
-        td(cls := "text-end font-monospace", s.days.toString),
-        td(cls := "text-end font-monospace text-success", signed(s.inflowCents)),
-        td(cls := "text-end font-monospace text-danger", signed(-s.outflowCents)),
+        td(cls := s"text-end font-monospace $DesktopOnly", s.days.toString),
+        td(cls := s"text-end font-monospace text-success $DesktopOnly", signed(s.inflowCents)),
+        td(cls := s"text-end font-monospace text-danger $DesktopOnly", signed(-s.outflowCents)),
         td(cls := s"text-end font-monospace fw-bold ${amountCls(s.netCents)}", signed(s.netCents)),
         td(
           cls  := "text-end font-monospace text-nowrap",
           span(cls := s"small ${amountCls(s.savedCents)}", signed(s.savedCents)),
-          s.savingsEndCents.fold(emptyNode)(cents => span(cls := "ms-2", money(cents))),
+          s.savingsEndCents.fold(emptyNode)(cents => span(cls := "ms-2 d-none d-md-inline", money(cents))),
         ),
         td(
-          cls  := "text-end font-monospace text-nowrap",
+          cls  := s"text-end font-monospace text-nowrap $DesktopOnly",
           // No investment account with a record and no effect of a rate: the column has nothing to say.
           if s.investmentEndCents.isEmpty && s.marketResultCents == 0 then span(cls := "text-muted", "—")
           else
@@ -284,7 +287,7 @@ object PeriodsPage {
               s.investmentEndCents.fold(emptyNode)(cents => span(cls := "ms-2", money(cents))),
             ),
         ),
-        td(cls := "text-end font-monospace", s.endBalanceCents.fold("—")(money)),
+        td(cls := s"text-end font-monospace $DesktopOnly", s.endBalanceCents.fold("—")(money)),
         td(
           cls  := "text-end font-monospace text-nowrap",
           FreeMoneyChart.mini(points),

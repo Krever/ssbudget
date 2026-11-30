@@ -92,7 +92,7 @@ object TriageCard {
         a(cls := "small text-muted text-decoration-none", Router.linkTo(Page.Transactions()), "all transactions →"),
       ),
       div(
-        cls := "card-body p-0",
+        cls := "card-body p-0 table-responsive-md",
         child <-- txVar.signal
           .combineWith(loadedVar.signal)
           .map { case (txs, loaded) => loaded && txs.isEmpty }

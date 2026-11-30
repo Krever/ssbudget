@@ -24,6 +24,11 @@ Bootstrap follows), the number face and the surfaces. A change of the general lo
 on both pages, so the two cannot drift apart. The card is always there; with nothing to categorize it says so. The Transactions page is
 for browsing and search: it opens on all categories.
 
+**The width of a phone** - no page scrolls sideways at 390 px (`PhoneWidthSpec`). Below `md`, a table hides its secondary columns
+(`d-none d-md-table-cell` on the header cell and the cells: a transaction row keeps the description, amount, category and tags, and puts
+its date and account on the first line of the description), and a table that is still too wide scrolls inside its card
+(`table-responsive-md` on the card body; above `md` it does not clip a dropdown).
+
 **Bank connections** (Banking page) - each bank is a card: the header has the bank, the state of its access (a mark only when it
 is not active) and the actions; the body is a ledger of its accounts with "Counts as" for the link. Accounts with no link and no
 balance fold into one line. On a wide window the page has two columns: the banks on the left, the tools (import activity, card

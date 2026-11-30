@@ -210,6 +210,9 @@ body {
 .mw-rem-24 { max-width: 24rem; }
 .mw-rem-40 { max-width: 40rem; }
 .minw-rem-12 { min-width: 12rem; }
+/* The category of a transaction row: room for the picker on a wide screen, less on a phone. */
+.category-cell { min-width: 9rem; }
+@media (min-width: 768px) { .category-cell { min-width: 12rem; } }
 
 /* The widest a page gets. */
 .page-max { max-width: 1600px; }

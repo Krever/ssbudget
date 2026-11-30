@@ -22,6 +22,9 @@ import scala.concurrent.ExecutionContext.Implicits.global
   */
 object TransactionRow {
 
+  /** A column that a phone does not show (see "The width of a phone" in CLAUDE.md). The header cell of the column takes it too. */
+  val DesktopOnly = "d-none d-md-table-cell"
+
   /** What a row needs from its page.
     *
     * @param accountLabel
@@ -53,9 +56,15 @@ object TransactionRow {
     val amountCls = if t.amountCents < 0 then "text-danger" else "text-success"
 
     tr(
-      td(cls := "text-muted small text-nowrap", Formatting.formatDate(t.bookedAt)),
-      if ctx.showAccountAndStatus then td(cls := "small", ctx.accountLabel(t.ebAccountUid)) else emptyNode,
+      td(cls := s"text-muted small text-nowrap $DesktopOnly", Formatting.formatDate(t.bookedAt)),
+      if ctx.showAccountAndStatus then td(cls := s"small $DesktopOnly", ctx.accountLabel(t.ebAccountUid)) else emptyNode,
       td(
+        // On a phone the date and the account have no column of their own: they are the first line of the description.
+        div(
+          cls := "small text-muted d-md-none",
+          Formatting.formatDate(t.bookedAt),
+          if ctx.showAccountAndStatus then s" · ${ctx.accountLabel(t.ebAccountUid)}" else "",
+        ),
         div(t.description, if t.internal then span(cls := "badge text-bg-light text-muted ms-2", "internal") else emptyNode),
         t.remittance.filter(r => !t.counterpartyName.contains(r)).map(r => small(cls := "text-muted d-block", r)).getOrElse(emptyNode),
         noteBlock(t, ctx.setNote),
@@ -67,9 +76,9 @@ object TransactionRow {
           .map(c => small(cls := "text-muted d-block", s"≈ ${MoneyFormatter.formatSimple(c, MoneyFormatter.primary)}"))
           .getOrElse(emptyNode),
       ),
-      if ctx.showAccountAndStatus then td(statusBadge(t.status)) else emptyNode,
+      if ctx.showAccountAndStatus then td(cls := DesktopOnly, statusBadge(t.status)) else emptyNode,
       td(
-        cls  := "minw-rem-12",
+        cls  := "category-cell",
         div(
           cls := "d-flex align-items-center gap-1",
           div(

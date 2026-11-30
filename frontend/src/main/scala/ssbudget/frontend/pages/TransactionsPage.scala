@@ -477,16 +477,17 @@ object TransactionsPage {
     div(
       cls := "card",
       div(
-        cls := "card-body p-0",
+        // Below `md` a table that is still too wide scrolls inside its card, never the page.
+        cls := "card-body p-0 table-responsive-md",
         table(
           cls := "table table-sm table-hover mb-0",
           thead(
             tr(
-              sortableTh("date", "Date", ""),
-              th("Account"),
+              sortableTh("date", "Date", TransactionRow.DesktopOnly),
+              th(cls := TransactionRow.DesktopOnly, "Account"),
               th("Description"),
               sortableTh("amount", "Amount", "text-end"),
-              th("Status"),
+              th(cls := TransactionRow.DesktopOnly, "Status"),
               th("Category"),
               th("Tags"),
             ),
@@ -903,7 +904,7 @@ object TransactionsPage {
 
     def tableBody: HtmlElement =
       div(
-        cls := "card-body p-0",
+        cls := "card-body p-0 table-responsive-md",
         table(
           cls := "table table-sm table-hover mb-0 align-middle",
           thead(
