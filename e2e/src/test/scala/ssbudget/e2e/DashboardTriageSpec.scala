@@ -4,7 +4,7 @@ import cats.effect.unsafe.implicits.global
 import org.openqa.selenium.By
 import ssbudget.shared.model.{BankTransactionId, CategoryId}
 
-/** The Dashboard's triage card: the few newest uncategorized transactions, categorizable without leaving the page. */
+/** The Dashboard's inbox ("To categorize"): the uncategorized transactions, up to fifty, with the tools of the Transactions page. */
 class DashboardTriageSpec extends E2ESpec {
 
   private def triageCard = findCard("To categorize")
@@ -28,8 +28,7 @@ class DashboardTriageSpec extends E2ESpec {
     // Pick a category from the row's combobox — the row leaves the backlog, so it leaves the card.
     pickCategory(triageCard.findElement(By.xpath(".//tr[contains(.,'Kebab Triage E2E')]")), "Triage Food E2E")
 
-    // Asserted against the whole page, not the card: with the backlog empty the card removes itself entirely.
-    textShouldDisappear(pageBody, "Kebab Triage E2E")
+    textShouldDisappear(triageCard, "Kebab Triage E2E")
     categoryShouldBe(tx.id, categoryId)
   }
 
@@ -58,5 +57,76 @@ class DashboardTriageSpec extends E2ESpec {
     textShouldAppear(triageCard, "Linkout Triage E2E")
     triageCard.findElement(By.xpath(".//a[contains(.,'all transactions')]")).click()
     waitForPage("Transactions")
+  }
+
+  it should "keep a row after a note" in {
+    ensurePeriodExists()
+    val tx = TransactionSeed.addTransaction("Notebook Triage E2E", -2200)
+
+    openDashboard()
+    val row   = triageCard.findElement(By.xpath(".//tr[contains(.,'Notebook Triage E2E')]"))
+    row.findElement(By.xpath(".//a[contains(.,'note')]")).click()
+    val input = triageCard.findElement(By.cssSelector("input[placeholder='Note…']"))
+    input.sendKeys("for the trip")
+    input.sendKeys(org.openqa.selenium.Keys.ENTER)
+
+    textShouldAppear(triageCard, "for the trip")
+    rowShouldExist(triageCard, "Notebook Triage E2E")
+    eventually(TestServers.repos.bankTransactions.findById(tx.id).unsafeRunSync().flatMap(_.note) shouldBe Some("for the trip"))
+  }
+
+  it should "show more than six rows" in {
+    ensurePeriodExists()
+    (1 to 8).foreach(i => TransactionSeed.addTransaction(s"Many Triage E2E $i", -100L * i))
+
+    openDashboard()
+    (1 to 8).foreach(i => rowShouldExist(triageCard, s"Many Triage E2E $i"))
+  }
+
+  it should "link to the rest when there are more than fifty" in {
+    ensurePeriodExists()
+    val backlog = TestServers.repos.bankTransactions
+      .query(
+        ssbudget.backend.db.repository.TransactionFilter(category = Some(ssbudget.shared.api.CategoryFilter.Uncategorized)),
+        "date",
+        false,
+        Some(0),
+      )
+      .unsafeRunSync()
+      ._2
+    (backlog + 1 to 51).foreach(i => TransactionSeed.addTransaction(s"Flood Triage E2E $i", -1000))
+
+    openDashboard()
+    textShouldAppear(triageCard, "1 more on the Transactions page")
+    // Fifty rows make a long page. Bootstrap scrolls smoothly, so the scroll that a click makes is not done when the click comes: scroll at once
+    // to the link first.
+    eventually {
+      val link = triageCard.findElement(By.xpath(".//a[contains(.,'more on the Transactions page')]"))
+      val _    = driver
+        .asInstanceOf[org.openqa.selenium.JavascriptExecutor]
+        .executeScript("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'})", link)
+      link.click()
+    }
+    waitForPage("Transactions")
+    eventually(selectedOptionTexts(driver.findElement(By.id("tx-filters"))) should contain("Uncategorized"))
+  }
+
+  it should "stay when empty" in {
+    ensurePeriodExists()
+    val categoryId = TransactionSeed.addCategory("Triage Sweep E2E")
+    val repos      = TestServers.repos
+    val backlog    = repos.bankTransactions
+      .query(
+        ssbudget.backend.db.repository.TransactionFilter(category = Some(ssbudget.shared.api.CategoryFilter.Uncategorized)),
+        "date",
+        false,
+        None,
+      )
+      .unsafeRunSync()
+      ._1
+    backlog.foreach(t => repos.bankTransactions.setCategory(t.id, Some(categoryId)).unsafeRunSync())
+
+    openDashboard()
+    textShouldAppear(triageCard, "Nothing to categorize")
   }
 }

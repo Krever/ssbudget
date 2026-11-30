@@ -19,6 +19,11 @@ Think "Google Sheets for personal budget" not "enterprise dashboard with cards e
 colour of a series). It sets the scale (root size 14px, so all of
 Bootstrap follows), the number face and the surfaces. A change of the general look goes there, not into page code.
 
+**Categorizing** - the Dashboard's "To categorize" card is THE place to categorize: the uncategorized transactions, newest first, up to
+50, each with all the tools of the row on the Transactions page (category, "+ rule", note, tags). It is one component, `TransactionRow`,
+on both pages, so the two cannot drift apart. The card is always there; with nothing to categorize it says so. The Transactions page is
+for browsing and search: it opens on all categories.
+
 **Bank connections** (Banking page) - each bank is a card: the header has the bank, the state of its access (a mark only when it
 is not active) and the actions; the body is a ledger of its accounts with "Counts as" for the link. Accounts with no link and no
 balance fold into one line. On a wide window the page has two columns: the banks on the left, the tools (import activity, card

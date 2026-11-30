@@ -2,32 +2,33 @@ package ssbudget.frontend.components
 
 import com.raquo.laminar.api.L.*
 import ssbudget.frontend.services.{ApiClient, DataService}
-import ssbudget.frontend.util.{Formatting, MoneyFormatter}
 import ssbudget.frontend.{Page, Router}
-import ssbudget.shared.model.{BankTransaction, Category, CategoryId}
+import ssbudget.shared.api.{CategoryFilter, SetNoteRequest}
+import ssbudget.shared.model.{BankTransaction, BankTransactionId, Category, CategoryId, ClassificationRule}
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.util.{Failure, Success}
 
-/** The uncategorized backlog, reduced to the one thing worth doing about it from the Dashboard: get a category onto the newest few, either by hand or
-  * — the usual way — by writing the rule that categorizes them and everything like them. No filters, no sorting, no notes: those live on the
-  * Transactions page, which the header links to.
+/** The inbox: the uncategorized transactions, newest first, on the Dashboard. It is THE place to categorize. Each row is the full row of the
+  * Transactions page ([[TransactionRow]]): the category, "+ rule", the note. There are no filters; the Transactions page has them.
   *
-  * The card removes itself when the backlog is empty, so a fully triaged month costs the Dashboard nothing.
+  * The card is always there. With nothing to categorize it says so, so that it is always in the same place.
   */
 object TriageCard {
 
-  /** How many rows to show. Small on purpose: this is a nudge to keep up with triage, not a work queue. */
-  private val PageSize = 6
+  /** The most rows to show. The rest are on the Transactions page, which the footer links to. */
+  private val PageSize = 50
 
   private val dataService = DataService.instance
 
-  /** `apiClient` is only for the components that manage categories and rules in their own right (the combobox and the rule modal); everything this
-    * card reads or writes itself goes through [[DataService]], so the figures above it stay in step.
+  /** The category and the backlog go through [[DataService]], so the figures above the card stay in step. The note and the rules go through
+    * `apiClient`: they change no figure.
     */
   def apply(apiClient: ApiClient): HtmlElement = {
     val txVar          = Var(List.empty[BankTransaction])
     val totalVar       = Var(0) // the whole backlog, of which the rows are the newest PageSize
+    val loadedVar      = Var(false)
+    val rulesVar       = Var(List.empty[ClassificationRule])
     val ruleModalState = Var(Option.empty[RuleModal.Seed])
 
     // Every category, from the same load the rest of the Dashboard is drawn from.
@@ -36,95 +37,85 @@ object TriageCard {
     def loadTransactions(): Unit =
       dataService.uncategorizedTransactions(PageSize).onComplete {
         // One transaction, so the card renders its rows and its count together.
-        case Success(r) => Var.set(txVar -> r.items, totalVar -> r.total)
+        case Success(r) => Var.set(txVar -> r.items, totalVar -> r.total, loadedVar -> true)
         case Failure(_) => () // a failed load leaves the card as it was rather than showing an error on the Dashboard
       }
 
-    // Drop the row straight away — it has left the backlog by definition — then refetch to pull the next one up and keep the count honest.
-    def setCategory(t: BankTransaction, categoryId: CategoryId): Unit = {
-      txVar.update(_.filterNot(_.id == t.id))
-      // Either way: on success to backfill, on failure to put the row back. The server's answer decides, not the optimistic edit.
-      dataService.setTransactionCategory(t.id, Some(categoryId)).onComplete(_ => loadTransactions())
-    }
+    def loadRules(): Unit =
+      apiClient.rules.list().onComplete {
+        case Success(r) => rulesVar.set(r)
+        case Failure(_) => () // without the rules there is no rule badge; nothing else depends on them here
+      }
 
-    def row(t: BankTransaction): HtmlElement =
-      tr(
-        td(cls  := "text-muted small text-nowrap", cls := "w-rem-6h", Formatting.formatDate(t.bookedAt)),
-        // No width: it takes what the fixed layout leaves over, and truncates rather than wrapping a long bank description over three lines.
-        td(
-          title := t.description,
-          div(cls := "text-truncate", t.description),
-          t.remittance.filter(r => !t.counterpartyName.contains(r)).map(r => small(cls := "text-muted d-block text-truncate", r)).getOrElse(emptyNode),
-        ),
-        td(
-          cls   := s"text-end font-monospace text-nowrap ${if t.amountCents < 0 then "text-danger" else "text-success"}",
-          cls   := "w-rem-7",
-          MoneyFormatter.formatSimple(t.amountCents, t.currency),
-        ),
-        td(
-          cls   := "w-rem-18",
-          div(
-            cls := "d-flex align-items-center gap-1",
-            div(
-              cls   := "flex-grow-1",
-              CategoryCombobox(
-                cats = cats,
-                selectedId = Val(None),
-                onSelect = _.foreach(id => setCategory(t, id)), // no clear button on an uncategorized row, so there is no None to handle
-                apiClient = apiClient,
-                onCreated = () => { val _ = dataService.initialize(); () },
-                placeholderText = "Category…",
-              ),
-            ),
-            // Rules are the primary way things get categorized, so the same one-click way in as on the Transactions page: seed a rule from this row.
-            button(
-              tpe   := "button",
-              cls   := "btn btn-sm btn-outline-secondary text-nowrap",
-              title := "Create a categorization rule from this transaction",
-              onClick --> { _ => ruleModalState.set(Some(RuleModal.fromTransaction(t))) },
-              "+ rule",
-            ),
-          ),
-        ),
-      )
+    def patch(updated: BankTransaction): Unit = txVar.update(_.map(t => if t.id == updated.id then updated else t))
 
-    /** The card, built once per appearance rather than per change: the rows are keyed by transaction id, so categorizing one row leaves the other
-      * rows' comboboxes (and anything half-typed into them) untouched.
-      */
-    def card: HtmlElement =
-      div(
-        cls := "card mb-3",
-        div(
-          cls := "card-header py-2 d-flex justify-content-between align-items-center",
-          span("To categorize", child.text <-- totalVar.signal.map(n => s" ($n)")),
-          a(
-            cls := "small text-muted text-decoration-none",
-            Router.linkTo(Page.Transactions()),
-            "all transactions →",
-          ),
-        ),
-        div(
-          cls := "card-body p-0",
-          // Fixed layout so the per-column widths above actually hold and the description truncates instead of squeezing the picker.
-          table(
-            cls := "table table-sm table-hover align-middle mb-0",
-            cls := "table-fixed",
-            tbody(children <-- txVar.signal.split(_.id)((_, t, _) => row(t))),
-          ),
-        ),
-      )
+    // A category takes the row out of the backlog: drop it at once, then load again to bring the next one up and keep the count true. On a
+    // failure the load puts the row back.
+    def setCategory(id: BankTransactionId, categoryId: Option[CategoryId]): Unit =
+      if categoryId.isDefined then {
+        txVar.update(_.filterNot(_.id == id))
+        dataService.setTransactionCategory(id, categoryId).onComplete(_ => loadTransactions())
+      }
+
+    // A note does not take the row out of the backlog: the row stays, with its note.
+    def setNote(id: BankTransactionId, note: Option[String]): Unit =
+      apiClient.transactions.setNote(id, SetNoteRequest(note)).foreach(patch)
+
+    val ctx = TransactionRow.Context(
+      cats = cats,
+      rules = rulesVar.signal,
+      accountLabel = identity,
+      apiClient = apiClient,
+      setCategory = setCategory,
+      setNote = setNote,
+      openRule = seed => ruleModalState.set(Some(seed)),
+      onCategoryCreated = () => { val _ = dataService.initialize(); () },
+      showAccountAndStatus = false,
+    )
 
     div(
-      onMountCallback { _ => loadTransactions() },
-      // `distinct` so only appearing and disappearing rebuild the card; row changes are handled inside it.
-      child.maybe <-- txVar.signal.map(_.nonEmpty).distinct.map(Option.when(_)(card)),
-      // A saved rule categorizes this row and usually others with it, so the whole backlog is refetched rather than the one row dropped — and the
-      // budgets those transactions now count towards are re-read with it.
+      cls := "card mb-3",
+      onMountCallback { _ => loadTransactions(); loadRules() },
+      div(
+        cls := "card-header py-2 d-flex justify-content-between align-items-center",
+        span("To categorize", child.text <-- totalVar.signal.map(n => s" ($n)")),
+        a(cls := "small text-muted text-decoration-none", Router.linkTo(Page.Transactions()), "all transactions →"),
+      ),
+      div(
+        cls := "card-body p-0",
+        child <-- txVar.signal
+          .combineWith(loadedVar.signal)
+          .map { case (txs, loaded) => loaded && txs.isEmpty }
+          .distinct
+          .map { empty =>
+            if empty then div(cls := "text-muted small px-3 py-2", "Nothing to categorize")
+            else
+              table(
+                cls               := "table table-sm table-hover align-middle mb-0",
+                // Keyed by the whole transaction: a changed row (a note) is made again, and the others, with anything half typed in them, stay.
+                tbody(children <-- txVar.signal.split(identity)((_, t, _) => TransactionRow(t, ctx))),
+              )
+          },
+      ),
+      child.maybe <-- txVar.signal.combineWith(totalVar.signal).map { case (txs, total) =>
+        Option.when(total > txs.size && txs.nonEmpty)(
+          div(
+            cls := "card-footer py-2 small",
+            a(
+              cls := "text-muted",
+              Router.linkTo(Page.Transactions(category = Some(CategoryFilter.Uncategorized))),
+              s"${total - txs.size} more on the Transactions page",
+            ),
+          ),
+        )
+      },
+      // A saved rule categorizes this row and usually others with it, so the whole backlog is loaded again rather than the one row dropped — and
+      // the budgets those transactions now count towards are read again with it.
       RuleModal(
         ruleModalState,
         cats,
         apiClient,
-        () => { val _ = dataService.initialize(); loadTransactions() },
+        () => { val _ = dataService.initialize(); loadRules(); loadTransactions() },
         () => { val _ = dataService.initialize(); () },
       ),
     )
