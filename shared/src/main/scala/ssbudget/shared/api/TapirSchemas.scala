@@ -14,6 +14,7 @@ object TapirSchemas {
   given Schema[CardGroupId]          = Schema.string.map[CardGroupId]((s: String) => Some(CardGroupId(s)))(_.value)
   given Schema[BankTransactionId]    = Schema.string.map[BankTransactionId]((s: String) => Some(BankTransactionId(s)))(_.value)
   given Schema[CategoryId]           = Schema.string.map[CategoryId]((s: String) => Some(CategoryId(s)))(_.value)
+  given Schema[TagId]                = Schema.string.map[TagId]((s: String) => Some(TagId(s)))(_.value)
   given Schema[ClassificationRuleId] = Schema.string.map[ClassificationRuleId]((s: String) => Some(ClassificationRuleId(s)))(_.value)
   given Schema[ImportJobId]          = Schema.string.map[ImportJobId]((s: String) => Some(ImportJobId(s)))(_.value)
 

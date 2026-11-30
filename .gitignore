@@ -68,3 +68,6 @@ plugins/
 
 # The commit stamp that build.sh writes for the image
 docker/VERSION
+
+# Brainstorm mockups and the executor ledger of superpowers plans
+.superpowers/

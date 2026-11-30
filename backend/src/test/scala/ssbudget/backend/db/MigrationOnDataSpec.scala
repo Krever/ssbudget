@@ -56,6 +56,9 @@ class MigrationOnDataSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
     val conn = DriverManager.getConnection(url)
     try {
       val statement = conn.createStatement()
+      // Flyway ran the views script of THIS build, and its view of the tags reads a table that comes with V37. A build at the seed version did
+      // not have that view, and V33 cannot make its tables again while a view names a table that is not there.
+      val _         = statement.execute("DROP VIEW IF EXISTS v_transaction_tags")
       seed.foreach(sql => statement.executeUpdate(sql))
       statement.close()
     } finally conn.close()

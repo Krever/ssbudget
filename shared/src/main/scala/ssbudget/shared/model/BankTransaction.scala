@@ -52,6 +52,8 @@ final case class BankTransaction(
     internal: Boolean,                      // true when this is a transfer between the user's own accounts (built-in rule)
     categorySource: Option[CategorySource], // who set categoryId (Manual wins over Rule); None when uncategorized
     note: Option[String] = None,            // user's free-text comment; preserved across re-imports
+    tagIds: List[TagId] = Nil,              // the tags of this transaction. Not a column: a read for the page or MCP fills it
+    primaryAmountCents: Option[Long] = None, // the amount in the primary currency at the rate of its own day; None when it is in that currency
 ) derives Codec.AsObject {
   def money: Money       = Money(amountCents, currency)
   def isOutflow: Boolean = amountCents < 0

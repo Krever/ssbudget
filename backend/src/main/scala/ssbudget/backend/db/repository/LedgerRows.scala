@@ -1,6 +1,6 @@
 package ssbudget.backend.db.repository
 
-import ssbudget.shared.model.{CategoryId, Currency, PeriodId}
+import ssbudget.shared.model.{BankTransactionId, CategoryId, Currency, PeriodId, TagId}
 
 import java.time.Instant
 
@@ -25,3 +25,13 @@ final case class DailyAccountNet(accountUid: String, currency: Currency, day: St
 
 /** A manual override of what a category budget still expects in a period, with the time it was set. */
 final case class StampedOverride(period: PeriodId, category: CategoryId, remainingCents: Long, updatedAt: Instant)
+
+/** One link of a tag, with the fields of its transaction that the figures of the tag need. */
+final case class TaggedAmount(
+    tagId: TagId,
+    transactionId: BankTransactionId,
+    amountCents: Long,
+    currency: Currency,
+    bookedAt: Instant,
+    categoryId: Option[CategoryId],
+)

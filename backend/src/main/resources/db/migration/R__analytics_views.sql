@@ -39,6 +39,22 @@ SELECT
 FROM bank_transactions t
 LEFT JOIN categories c ON c.id = t.category_id;
 
+DROP VIEW IF EXISTS v_transaction_tags;
+CREATE VIEW v_transaction_tags AS
+SELECT
+  g.name                                  AS tag,
+  t.id                                    AS transaction_id,
+  date(t.booked_at)                       AS booked_on,
+  t.amount_cents * 1.0 / 100              AS amount,
+  t.currency                              AS currency,
+  COALESCE(c.name, 'Uncategorized')       AS category,
+  t.counterparty_name                     AS counterparty,
+  t.remittance                            AS description
+FROM transaction_tags tt
+JOIN tags g ON g.id = tt.tag_id
+JOIN bank_transactions t ON t.id = tt.transaction_id
+LEFT JOIN categories c ON c.id = t.category_id;
+
 DROP VIEW IF EXISTS v_monthly_category_spend;
 CREATE VIEW v_monthly_category_spend AS
 SELECT

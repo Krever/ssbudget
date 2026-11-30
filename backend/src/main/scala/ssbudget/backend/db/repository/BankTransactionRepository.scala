@@ -20,6 +20,7 @@ final case class TransactionFilter(
     to: Option[Instant] = None,
     category: Option[String] = None,
     hideInternal: Boolean = false,
+    tag: Option[TagId] = None,
 )
 
 /** One candidate row for the search scan: [[text]] is every searchable field concatenated, still unfolded (the matcher folds it), and the rest is
@@ -180,6 +181,11 @@ trait BankTransactionRepository {
 
 class BankTransactionRepositoryImpl(xa: Transactor[IO]) extends BankTransactionRepository {
 
+  import BankTransactionRepositoryImpl.StoredColumns
+
+  // A read gives the stored columns only. The tags and the amount in the primary currency are not columns: `TransactionDetails` fills them.
+  private given Read[BankTransaction] = Read[StoredColumns].map(_.toModel)
+
   // What a read gives. The payload of the bank (`raw_json`) is NOT read: it is kept in the table as the record of what the bank sent, and
   // no code uses it after the import. It is most of the size of a row (about 5 MB for 6,000 rows), and the rule engine, the rule preview and
   // the transaction list each read many rows, some of them on each rule change. A row that was read thus has an empty `rawJson`.
@@ -252,6 +258,7 @@ class BankTransactionRepositoryImpl(xa: Transactor[IO]) extends BankTransactionR
         case cid                          => fr"category_id = ${CategoryId(cid)}"
       },
       Option.when(filter.hideInternal)(fr"is_internal = 0"),
+      filter.tag.map(t => fr"EXISTS (SELECT 1 FROM transaction_tags tt WHERE tt.transaction_id = bank_transactions.id AND tt.tag_id = $t)"),
     ).flatten
     if conds.isEmpty then Fragment.empty else fr"WHERE" ++ conds.reduce(_ ++ fr"AND" ++ _)
   }
@@ -418,6 +425,52 @@ class BankTransactionRepositoryImpl(xa: Transactor[IO]) extends BankTransactionR
 }
 
 object BankTransactionRepositoryImpl {
+
+  /** The columns of a bank transaction, in the order of the SELECT. */
+  final private case class StoredColumns(
+      id: BankTransactionId,
+      connectionId: BankConnectionId,
+      ebAccountUid: String,
+      entryReference: Option[String],
+      dedupKey: String,
+      amountCents: Long,
+      currency: Currency,
+      status: TransactionStatus,
+      bookedAt: Instant,
+      counterpartyName: Option[String],
+      counterpartyAccount: Option[String],
+      remittance: Option[String],
+      bankTransactionCode: Option[String],
+      categoryId: Option[CategoryId],
+      rawJson: String,
+      importedAt: Instant,
+      internal: Boolean,
+      categorySource: Option[CategorySource],
+      note: Option[String],
+  ) {
+    def toModel: BankTransaction =
+      BankTransaction(
+        id,
+        connectionId,
+        ebAccountUid,
+        entryReference,
+        dedupKey,
+        amountCents,
+        currency,
+        status,
+        bookedAt,
+        counterpartyName,
+        counterpartyAccount,
+        remittance,
+        bankTransactionCode,
+        categoryId,
+        rawJson,
+        importedAt,
+        internal,
+        categorySource,
+        note,
+      )
+  }
 
   /** The maximum number of days between the two sides of one transfer between own accounts. A transfer sent on a Friday can be booked on the next
     * Monday or Tuesday.
