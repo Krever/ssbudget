@@ -204,7 +204,8 @@ object TransactionsPage {
 
     def setCategory(txId: ssbudget.shared.model.BankTransactionId, categoryId: Option[CategoryId]): Unit =
       apiClient.transactions.setCategory(txId, SetCategoryRequest(categoryId)).onComplete {
-        case Success(updated) => txVar.update(_.map(t => if t.id == updated.id then updated else t))
+        // The split of a tag by category changes with the category of its rows.
+        case Success(updated) => txVar.update(_.map(t => if t.id == updated.id then updated else t)); loadTags()
         case Failure(ex)      => errorVar.set(Some(s"Failed to set category: ${ex.getMessage}"))
       }
 
@@ -254,14 +255,14 @@ object TransactionsPage {
       child.maybe <-- errorVar.signal.map(_.map { e =>
         div(cls := "alert alert-danger alert-dismissible", e, button(tpe := "button", cls := "btn-close", onClick --> { _ => errorVar.set(None) }))
       }),
-      categoriesCard(catsVar, summariesVar.signal, apiClient, loadCategories, loadSummaries, () => loadTransactions(), drillDown),
+      categoriesCard(catsVar, summariesVar.signal, apiClient, loadCategories, loadSummaries, () => { loadTransactions(); loadTags() }, drillDown),
       rulesCard(
         rulesVar,
         catsVar.signal,
         apiClient,
         loadRules,
-        () => loadTransactions(),
-        () => { loadRules(); loadCategories(); loadSummaries(); loadTransactions() },
+        () => { loadTransactions(); loadTags() },
+        () => { loadRules(); loadCategories(); loadSummaries(); loadTransactions(); loadTags() },
         seed => ruleModalState.set(Some(seed)),
       ),
       TagsCard(
@@ -312,7 +313,7 @@ object TransactionsPage {
         ruleModalState,
         catsVar.signal,
         apiClient,
-        () => { loadRules(); loadTransactions() },
+        () => { loadRules(); loadTransactions(); loadTags() },
         loadCategories,
       ),
     )
@@ -477,10 +478,10 @@ object TransactionsPage {
     div(
       cls := "card",
       div(
-        // Below `md` a table that is still too wide scrolls inside its card, never the page.
-        cls := "card-body p-0 table-responsive-md",
+        // No `table-responsive`: a box that scrolls would cut off the category and tag lists. Below `md` each row wraps instead (`tx-table`).
+        cls := "card-body p-0",
         table(
-          cls := "table table-sm table-hover mb-0",
+          cls := "table table-sm table-hover mb-0 tx-table",
           thead(
             tr(
               sortableTh("date", "Date", TransactionRow.DesktopOnly),

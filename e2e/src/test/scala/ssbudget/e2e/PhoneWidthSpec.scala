@@ -42,18 +42,13 @@ class PhoneWidthSpec extends E2ESpec {
     TestServers.repos.tags.link(tag.id, List(eur.id), Instant.now()).unsafeRunSync()
   }
 
-  /** The width of the page and of its view, after the page settled; and the elements that end beyond the view, to say what is too wide. */
-  private def measure(path: String, title: String): Option[String] = {
+  /** The width of the page and of its view, once the page shows `marker` (a text that the seed is sure to put there, so the rows that can be too wide
+    * are drawn); and the elements that end beyond the view, to say what is too wide.
+    */
+  private def measure(path: String, title: String, marker: String): Option[String] = {
     driver.get(s"$baseUrl$path")
     waitForPage(title)
-    // The cards fill in after the title: wait until the width stops changing.
-    var last                       = -1L
-    eventually {
-      val (now, _) = overflow
-      val same     = now == last
-      last = now
-      same shouldBe true
-    }
+    textShouldAppear(driver.findElement(org.openqa.selenium.By.tagName("body")), marker)
     val (scrollWidth, clientWidth) = overflow
     Option.when(scrollWidth != clientWidth) {
       val culprits = driver
@@ -71,8 +66,49 @@ class PhoneWidthSpec extends E2ESpec {
   "Every page" should "fit the width of a phone" in {
     cdp("Emulation.setDeviceMetricsOverride", Map("width" -> 390, "height" -> 844, "deviceScaleFactor" -> 1, "mobile" -> false))
     seed()
-    val pages = List("/" -> "Dashboard", "/transactions" -> "Transactions", "/periods" -> "Periods", "/accounts" -> "Accounts") ++
-      List("/banking" -> "Bank Connections", "/settings" -> "Settings")
-    pages.flatMap { case (path, title) => measure(path, title) } shouldBe Nil
+    val pages = List(
+      ("/", "Dashboard", "UNCATEGORIZED SHOP WITH A RATHER LONG NAME"),
+      ("/transactions", "Transactions", "EC1 LODZ MIASTO KULTURY"),
+      ("/periods", "Periods", "open"),
+      ("/accounts", "Accounts", "Phone Width Main Account"),
+      // No bank row can be seeded here (the seed's connection is made once per run, and each spec starts on a new database).
+      ("/banking", "Bank Connections", "Sync all banks"),
+      ("/settings", "Settings", "MCP access"),
+    )
+    pages.flatMap { case (path, title, marker) => measure(path, title, marker) } shouldBe Nil
+  }
+
+  /** True when the centre of `el` is on screen and nothing covers it: a list cut off by a box that scrolls fails here. */
+  private def reachable(el: org.openqa.selenium.WebElement): Boolean =
+    driver
+      .asInstanceOf[org.openqa.selenium.JavascriptExecutor]
+      .executeScript(
+        """const r = arguments[0].getBoundingClientRect();
+          |const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          |return hit !== null && (hit === arguments[0] || arguments[0].contains(hit));""".stripMargin,
+        el,
+      )
+      .asInstanceOf[Boolean]
+
+  "The inbox" should "show the whole category list of a row at the width of a phone" in {
+    cdp("Emulation.setDeviceMetricsOverride", Map("width" -> 390, "height" -> 844, "deviceScaleFactor" -> 1, "mobile" -> false))
+    // The last row of the inbox, and a list longer than the rows under it: a box that scrolls would cut the end of the list off.
+    (1 to 6).foreach(i => TransactionSeed.addCategory(s"Phone Width Pick $i"))
+    TransactionSeed.addTransaction("OLDEST INBOX ROW", -700, bookedAt = Instant.now().minusSeconds(60L * 86400))
+    openDashboard()
+    val card   = findCard("To categorize")
+    val row    = card.findElement(org.openqa.selenium.By.xpath(".//tbody/tr[contains(.,'OLDEST INBOX ROW')]"))
+    val _      = driver
+      .asInstanceOf[org.openqa.selenium.JavascriptExecutor]
+      .executeScript("arguments[0].scrollIntoView({block: 'start', behavior: 'instant'})", row)
+    row.findElement(org.openqa.selenium.By.xpath(".//input[contains(@placeholder,'ategory')]")).click()
+    val option = row.findElement(org.openqa.selenium.By.xpath(".//button[contains(.,'Phone Width Pick 3')]"))
+    // Scroll the page (only the window, as a thumb does) until the option is in view; a box that scrolls inside the page would still cut it off.
+    eventually {
+      val _ = driver
+        .asInstanceOf[org.openqa.selenium.JavascriptExecutor]
+        .executeScript("const r = arguments[0].getBoundingClientRect(); window.scrollBy(0, Math.max(0, r.bottom - innerHeight + 20))", option)
+      reachable(option) shouldBe true
+    }
   }
 }

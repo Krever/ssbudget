@@ -92,7 +92,8 @@ object TriageCard {
         a(cls := "small text-muted text-decoration-none", Router.linkTo(Page.Transactions()), "all transactions →"),
       ),
       div(
-        cls := "card-body p-0 table-responsive-md",
+        // No `table-responsive`: a box that scrolls would cut off the category and tag lists. Below `md` each row wraps instead (`tx-table`).
+        cls := "card-body p-0",
         child <-- txVar.signal
           .combineWith(loadedVar.signal)
           .map { case (txs, loaded) => loaded && txs.isEmpty }
@@ -101,7 +102,7 @@ object TriageCard {
             if empty then div(cls := "text-muted small px-3 py-2", "Nothing to categorize")
             else
               table(
-                cls               := "table table-sm table-hover align-middle mb-0",
+                cls               := "table table-sm table-hover align-middle mb-0 tx-table",
                 // Keyed by the whole transaction: a changed row (a note) is made again, and the others, with anything half typed in them, stay.
                 tbody(children <-- txVar.signal.split(identity)((_, t, _) => TransactionRow(t, ctx))),
               )

@@ -59,6 +59,7 @@ object TransactionRow {
       td(cls := s"text-muted small text-nowrap $DesktopOnly", Formatting.formatDate(t.bookedAt)),
       if ctx.showAccountAndStatus then td(cls := s"small $DesktopOnly", ctx.accountLabel(t.ebAccountUid)) else emptyNode,
       td(
+        cls  := "tx-desc text-break",
         // On a phone the date and the account have no column of their own: they are the first line of the description.
         div(
           cls := "small text-muted d-md-none",
@@ -70,7 +71,7 @@ object TransactionRow {
         noteBlock(t, ctx.setNote),
       ),
       td(
-        cls  := s"text-end font-monospace text-nowrap $amountCls",
+        cls  := s"tx-amount text-end font-monospace text-nowrap $amountCls",
         MoneyFormatter.formatSimple(t.amountCents, t.currency),
         t.primaryAmountCents
           .map(c => small(cls := "text-muted d-block", s"≈ ${MoneyFormatter.formatSimple(c, MoneyFormatter.primary)}"))

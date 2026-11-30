@@ -1,5 +1,6 @@
 package ssbudget.e2e
 
+import cats.effect.unsafe.implicits.global
 import org.openqa.selenium.interactions.Actions
 import org.openqa.selenium.{By, Keys, WebElement}
 
@@ -97,5 +98,19 @@ class TagsSpec extends E2ESpec {
     click(tagsCard, "Delete tag")
     click(tagsCard, "Delete")
     textShouldDisappear(tagsCard, "Łódź 2026 E2E")
+  }
+
+  it should "show the new split when a tagged row gets a category" in {
+    val _   = TransactionSeed.addCategory("Tags Split Food E2E")
+    val tx  = TransactionSeed.addTransaction("TAGS SPLIT ROW", -3300)
+    val tag = ssbudget.shared.model.Tag(ssbudget.shared.model.TagId("split-e2e"), "Split E2E", java.time.Instant.now())
+    TestServers.repos.tags.create(tag).unsafeRunSync()
+    TestServers.repos.tags.link(tag.id, List(tx.id), java.time.Instant.now()).unsafeRunSync()
+    openTransactions()
+    textShouldAppear(tagRow("Split E2E"), "Uncategorized")
+
+    pickCategory(txRow(txTable, "TAGS SPLIT ROW"), "Tags Split Food E2E")
+
+    textShouldAppear(tagRow("Split E2E"), "Tags Split Food E2E")
   }
 }

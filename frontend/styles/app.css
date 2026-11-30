@@ -256,3 +256,16 @@ tr.tag-selected > td { background: #eef4ff; }
 .tag-bar > span { display: block; height: 100%; }
 .tag-legend > span { white-space: nowrap; margin-right: 0.9rem; font-size: 0.85rem; }
 .tag-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+
+/* A transaction row on a phone: not a table row but a block that wraps. The description and the amount share the first line; the category and the
+   tags take a line each. No box scrolls, so the lists of the category and the tags open in full. (A cell with d-none stays hidden: that class
+   has !important.) */
+@media (max-width: 767.98px) {
+  .tx-table thead { display: none; }
+  .tx-table > tbody > tr { display: flex; flex-wrap: wrap; align-items: flex-start; border-bottom: 1px solid var(--bs-border-color); }
+  .tx-table > tbody > tr > td { display: block; border-bottom: 0; }
+  .tx-table > tbody > tr > td.tx-desc { flex: 1 1 0; min-width: 0; }
+  .tx-table > tbody > tr > td.tx-amount { flex: 0 0 auto; }
+  .tx-table > tbody > tr > td.category-cell, .tx-table > tbody > tr > td.tags-cell { flex: 1 1 100%; min-width: 0; padding-top: 0; }
+  .tx-table > tbody > tr > td[colspan] { flex: 1 1 100%; }
+}
