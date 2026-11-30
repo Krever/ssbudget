@@ -3,9 +3,9 @@ package ssbudget.frontend.pages
 import com.raquo.laminar.api.L.*
 import io.circe.syntax.*
 import org.scalajs.dom
-import ssbudget.frontend.components.{CategoryCombobox, InlineEdit, Loading, MonthlyHistoryChart, RuleModal}
+import ssbudget.frontend.components.{InlineEdit, Loading, MonthlyHistoryChart, RuleModal, TransactionRow}
 import ssbudget.frontend.services.ApiClient
-import ssbudget.frontend.util.{Formatting, MoneyFormatter}
+import ssbudget.frontend.util.MoneyFormatter
 import ssbudget.frontend.{Page, Router}
 import ssbudget.shared.api.{
   BankConnectionView,
@@ -30,10 +30,7 @@ import ssbudget.shared.model.{
   ClassificationRule,
   ClassificationRuleId,
   Money,
-  TransactionStatus,
 }
-
-import ssbudget.shared.rules.RuleMatcher
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
@@ -42,17 +39,12 @@ import scala.util.{Failure, Success}
 
 object TransactionsPage {
 
-  /** Filter defaults, used when the URL leaves a filter out. Triage-first: show what still needs a category — except while searching.
-    *
-    * A search is a hunt across everything, so it defaults to all categories: typing "spotify" into the triage slice would otherwise return nothing,
-    * since Spotify is both categorized and months old. Expressing that as a default rather than as remembered state is what makes it survive a reload
-    * and the Back button — the URL carries the search term, and the default follows from it. A category the user picked deliberately is non-default,
-    * so it stays put through a search instead of being silently swapped out.
+  /** Filter defaults, used when the URL leaves a filter out. The page opens on all categories: the triage of new transactions is the inbox on the
+    * Dashboard, and this page is for browsing and search.
     */
-  private def defaultCategory(searching: Boolean): String =
-    if searching then CategoryFilter.All else CategoryFilter.Uncategorized
-  private val defaultMonth                                = MonthFilter.All
-  private val defaultHideInternal                         = true
+  private val defaultCategory: String = CategoryFilter.All
+  private val defaultMonth            = MonthFilter.All
+  private val defaultHideInternal     = true
 
   /** Anchor for the drill-down scroll: the filter row, so both the filters that were just applied and the table land in view. */
   private val filtersAnchorId = "tx-filters"
@@ -79,7 +71,7 @@ object TransactionsPage {
     val errorVar       = Var(Option.empty[String])
     val monthFilter    = Var(initialPage.month.getOrElse(defaultMonth))
     val accountFilter  = Var(initialPage.account.getOrElse(""))
-    val categoryFilter = Var(initialPage.category.getOrElse(defaultCategory(initialPage.q.exists(_.trim.nonEmpty))))
+    val categoryFilter = Var(initialPage.category.getOrElse(defaultCategory))
     val hideInternal   = Var(initialPage.hideInternal.getOrElse(defaultHideInternal))
     // `searchVar` is what's typed; `activeSearch` is what's been committed after a pause. Everything downstream — the fetch, the URL, the category
     // default — reads the committed one, so a keystroke can't send a request on its own.
@@ -160,7 +152,7 @@ object TransactionsPage {
     // Filters left at their default are omitted, so the default view stays a bare `/transactions` and a drill-down URL carries only what it changed.
     def filtersAsPage(): Page.Transactions =
       Page.Transactions(
-        category = Some(categoryFilter.now()).filter(_ != defaultCategory(searchTerm.isDefined)),
+        category = Some(categoryFilter.now()).filter(_ != defaultCategory),
         month = Some(monthFilter.now()).filter(_ != defaultMonth),
         account = Some(accountFilter.now()).filter(_.nonEmpty),
         hideInternal = Some(hideInternal.now()).filter(_ != defaultHideInternal),
@@ -171,7 +163,7 @@ object TransactionsPage {
     // could then land out of order and leave the table showing a half-applied filter.
     def applyPageToFilters(p: Page.Transactions): Unit = {
       val search   = p.q.getOrElse("")
-      val category = p.category.getOrElse(defaultCategory(search.trim.nonEmpty))
+      val category = p.category.getOrElse(defaultCategory)
       val month    = p.month.getOrElse(defaultMonth)
       val account  = p.account.getOrElse("")
       val internal = p.hideInternal.getOrElse(defaultHideInternal)
@@ -190,19 +182,6 @@ object TransactionsPage {
     def drillDown(categoryId: CategoryId, month: String): Unit = {
       Var.set(categoryFilter -> categoryId.value, monthFilter -> month)
       Option(dom.document.getElementById(filtersAnchorId)).foreach(_.scrollIntoView(true))
-    }
-
-    // Committing a search (or clearing one) flips which category default applies. Re-resolve the filter here rather than remembering the old value:
-    // a category sitting at the outgoing default follows the incoming one, and anything the user chose explicitly is left alone. Batched with the
-    // term itself so the widening and the query it was meant for go out as a single fetch.
-    def commitSearch(value: String): Unit = {
-      val wasSearching = activeSearch.now().trim.nonEmpty
-      val isSearching  = value.trim.nonEmpty
-      if wasSearching != isSearching && categoryFilter.now() == defaultCategory(wasSearching) then Var.set(
-        activeSearch   -> value,
-        categoryFilter -> defaultCategory(isSearching),
-      )
-      else activeSearch.set(value)
     }
 
     def setCategory(txId: ssbudget.shared.model.BankTransactionId, categoryId: Option[CategoryId]): Unit =
@@ -227,7 +206,7 @@ object TransactionsPage {
         loadMonths()
       },
       // A fetch goes out per pause in typing, not per keystroke; the dropdowns are discrete choices and need no such treatment.
-      searchVar.signal.changes.debounce(250) --> Observer(commitSearch),
+      searchVar.signal.changes.debounce(250) --> activeSearch.writer,
       filtersTrigger --> Observer(_ => loadTransactions()),
       // Filter edits use replaceState, not pushState: tweaking a filter shouldn't fill the history, so Back still returns to wherever you drilled down
       // from. A drill-down link or Back/forward arrives on currentPageSignal and is read back into the Vars.
@@ -269,18 +248,22 @@ object TransactionsPage {
         totalVar.signal,
         sumsVar.signal,
         nearVar.signal,
-        catsVar.signal,
         connsVar.signal,
         sortBy,
         sortAsc,
         loadingVar.signal,
-        setCategory,
-        setNote,
-        tx => ruleModalState.set(Some(RuleModal.fromTransaction(tx))),
-        rulesVar.signal,
-        rule => ruleModalState.set(Some(RuleModal.fromRule(rule))),
-        apiClient,
-        () => { loadCategories(); loadSummaries() },
+        conns =>
+          TransactionRow.Context(
+            cats = catsVar.signal,
+            rules = rulesVar.signal,
+            accountLabel = accountLabel(conns, _),
+            apiClient = apiClient,
+            setCategory = setCategory,
+            setNote = setNote,
+            openRule = seed => ruleModalState.set(Some(seed)),
+            onCategoryCreated = () => { loadCategories(); loadSummaries() },
+            showAccountAndStatus = true,
+          ),
       ),
       RuleModal(
         ruleModalState,
@@ -412,18 +395,11 @@ object TransactionsPage {
       total: Signal[Int],
       sums: Signal[List[Money]],
       near: Signal[List[BankTransaction]],
-      cats: Signal[List[Category]],
       conns: Signal[List[BankConnectionView]],
       sortBy: Var[String],
       sortAsc: Var[Boolean],
       loading: Signal[Boolean],
-      setCategory: (ssbudget.shared.model.BankTransactionId, Option[CategoryId]) => Unit,
-      setNote: (ssbudget.shared.model.BankTransactionId, Option[String]) => Unit,
-      onCreateRule: BankTransaction => Unit,
-      rules: Signal[List[ClassificationRule]],
-      onInspectRule: ClassificationRule => Unit,
-      apiClient: ApiClient,
-      onCategoryCreated: () => Unit,
+      rowContext: List[BankConnectionView] => TransactionRow.Context,
   ): HtmlElement = {
     // Click a sortable header: toggle direction if it's the active column, else switch to it (descending first). Re-sorting re-fetches server-side.
     def onHeader(key: String): Unit =
@@ -469,8 +445,8 @@ object TransactionsPage {
               .combineWith(conns)
               .combineWith(near)
               .map { case (ts, cs, approximate) =>
-                def row(t: BankTransaction) =
-                  transactionRow(t, cats, cs, setCategory, setNote, onCreateRule, rules, onInspectRule, apiClient, onCategoryCreated)
+                val ctx                     = rowContext(cs)
+                def row(t: BankTransaction) = TransactionRow(t, ctx)
                 val divider                 =
                   if approximate.isEmpty then Nil
                   else
@@ -505,148 +481,6 @@ object TransactionsPage {
           child.text <-- sums.map { ss =>
             if ss.isEmpty then "" else "Sum: " + ss.map(m => MoneyFormatter.formatSimple(m.amountCents, m.currency)).mkString("   ")
           },
-        ),
-      ),
-    )
-  }
-
-  /** The "rule" marker on a rule-categorized transaction, and the way in to the rule responsible for it.
-    *
-    * Which rule that is isn't stored on the transaction — it doesn't need to be. [[RuleEngineService]] re-resolves every non-manual row against the
-    * whole rule set after any rule change and after every import, so "the first matching rule by priority" IS the rule that assigned the category,
-    * and [[RuleMatcher.firstMatch]] reproduces it here from the rules the page already holds. The name goes in the tooltip rather than the badge to
-    * keep the column narrow; clicking opens the rule for inspection (and editing) in the same modal the rules card uses.
-    */
-  // The rule list made ready for matching, kept for as long as the page holds that same list. Each rule-categorized row asks for its rule; with
-  // no memory, each row made all the rules ready again (up to 500 rows times some hundreds of rules, on each reload of the rules).
-  private var readyRules: Option[(List[ClassificationRule], BankTransaction => Option[ClassificationRule])] = None
-  private def ruleOf(rules: List[ClassificationRule]): BankTransaction => Option[ClassificationRule]        =
-    readyRules.collect { case (forRules, find) if forRules eq rules => find }.getOrElse {
-      val find = RuleMatcher.compileRules(rules)
-      readyRules = Some((rules, find))
-      find
-    }
-
-  private def ruleBadge(
-      t: BankTransaction,
-      rules: Signal[List[ClassificationRule]],
-      onInspectRule: ClassificationRule => Unit,
-  ): Modifier[HtmlElement] =
-    // Tested outside the subscription: most rows aren't rule-categorized (the default view is uncategorized-only), and those must not subscribe to
-    // `rules` at all — otherwise every rule reload re-runs the matcher and swaps a node for all 500 rows to render nothing.
-    if !t.categorySource.contains(ssbudget.shared.model.CategorySource.Rule) then emptyNode
-    else
-      child <-- rules.map { rs =>
-        ruleOf(rs)(t) match {
-          case Some(rule) =>
-            button(
-              tpe   := "button",
-              cls   := "badge text-bg-info border-0",
-              title := s"Categorized by rule “${rule.name}” — click to inspect",
-              onClick --> { _ => onInspectRule(rule) },
-              "rule",
-            )
-          // Only reachable if the page's rule list is behind the server's, since the engine keeps the two consistent.
-          case None       =>
-            span(cls := "badge text-bg-secondary", title := "Set by a rule that no longer matches — reload to refresh the rule list", "rule?")
-        }
-      }
-
-  private def transactionRow(
-      t: BankTransaction,
-      cats: Signal[List[Category]],
-      conns: List[BankConnectionView],
-      setCategory: (ssbudget.shared.model.BankTransactionId, Option[CategoryId]) => Unit,
-      setNote: (ssbudget.shared.model.BankTransactionId, Option[String]) => Unit,
-      onCreateRule: BankTransaction => Unit,
-      rules: Signal[List[ClassificationRule]],
-      onInspectRule: ClassificationRule => Unit,
-      apiClient: ApiClient,
-      onCategoryCreated: () => Unit,
-  ): HtmlElement = {
-    val amountCls   = if t.amountCents < 0 then "text-danger" else "text-success"
-    val statusBadge = t.status match {
-      case TransactionStatus.Booked  => span(cls := "badge text-bg-light text-muted", "booked")
-      case TransactionStatus.Pending => span(cls := "badge text-bg-warning", "pending")
-    }
-
-    // Inline-editable note. The row is rebuilt whenever the tx list changes, so a save (which updates the row in place) closes the editor and
-    // re-renders with the fresh note; `editingNote`/`draft` are fresh per rebuild.
-    val editingNote        = Var(false)
-    val draft              = Var(t.note.getOrElse(""))
-    def commitNote(): Unit = {
-      val cleaned = Some(draft.now().trim).filter(_.nonEmpty)
-      editingNote.set(false)
-      if cleaned != t.note then setNote(t.id, cleaned) // skip a no-op write (also makes Escape-then-blur harmless)
-    }
-    val noteBlock          = child <-- editingNote.signal.map {
-      case true  =>
-        input(
-          cls         := "form-control form-control-sm mt-1",
-          placeholder := "Note…",
-          controlled(value <-- draft.signal, onInput.mapToValue --> draft.writer),
-          onMountFocus,
-          onBlur --> { _ => commitNote() },
-          onKeyDown --> { e =>
-            if e.key == "Enter" then commitNote()
-            else if e.key == "Escape" then { draft.set(t.note.getOrElse("")); editingNote.set(false) }
-          },
-        )
-      case false =>
-        t.note match {
-          case Some(n) =>
-            div(
-              cls   := "small fst-italic text-body-secondary",
-              cls   := "clickable",
-              title := "Click to edit note",
-              onClick --> { _ => editingNote.set(true) },
-              "💬 ",
-              n,
-            )
-          case None    =>
-            a(
-              cls  := "small text-muted",
-              href := "#",
-              onClick.preventDefault --> { _ => editingNote.set(true) },
-              "＋ note",
-            )
-        }
-    }
-
-    tr(
-      td(cls := "text-muted small text-nowrap", Formatting.formatDate(t.bookedAt)),
-      td(cls := "small", accountLabel(conns, t.ebAccountUid)),
-      td(
-        div(t.description, if t.internal then span(cls := "badge text-bg-light text-muted ms-2", "internal") else emptyNode),
-        t.remittance.filter(r => !t.counterpartyName.contains(r)).map(r => small(cls := "text-muted d-block", r)).getOrElse(emptyNode),
-        noteBlock,
-      ),
-      td(cls := s"text-end font-monospace $amountCls", MoneyFormatter.formatSimple(t.amountCents, t.currency)),
-      td(statusBadge),
-      td(
-        cls  := "minw-rem-12",
-        div(
-          cls := "d-flex align-items-center gap-1",
-          div(
-            cls   := "flex-grow-1",
-            CategoryCombobox(
-              cats = cats,
-              selectedId = Val(t.categoryId),
-              onSelect = opt => setCategory(t.id, opt),
-              apiClient = apiClient,
-              onCreated = onCategoryCreated,
-              allowClear = true,
-              placeholderText = "Category…",
-            ),
-          ),
-          ruleBadge(t, rules, onInspectRule),
-          button(
-            tpe   := "button",
-            cls   := "btn btn-sm btn-outline-secondary text-nowrap",
-            title := "Create a categorization rule from this transaction",
-            onClick --> { _ => onCreateRule(t) },
-            "+ rule",
-          ),
         ),
       ),
     )

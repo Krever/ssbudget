@@ -1,6 +1,9 @@
 package ssbudget.e2e
 
 import org.openqa.selenium.By
+import ssbudget.shared.model.Currency
+
+import java.time.{LocalDate, ZoneOffset}
 
 class TransactionsPageSpec extends E2ESpec {
 
@@ -45,5 +48,30 @@ class TransactionsPageSpec extends E2ESpec {
 
     textShouldAppear(foldToggle, "▾")
     textShouldAppear(categoriesCard, "Expected / mo")
+  }
+
+  "The transaction list" should "open on all categories" in {
+    val categoryId = TransactionSeed.addCategory("Opening Groceries")
+    TransactionSeed.addTransaction("OPENING CATEGORIZED SHOP", -1200, categoryId = Some(categoryId))
+    TransactionSeed.addTransaction("OPENING UNCATEGORIZED SHOP", -3400)
+    openTransactions()
+
+    textShouldAppear(txTable, "OPENING CATEGORIZED SHOP")
+    textShouldAppear(txTable, "OPENING UNCATEGORIZED SHOP")
+    selectedOptionTexts(driver.findElement(By.id("tx-filters"))) should contain("All categories")
+    driver.getCurrentUrl should not include "category="
+  }
+
+  it should "show the PLN amount under a EUR row, at the rate of its day" in {
+    val today = LocalDate.now(ZoneOffset.UTC)
+    TransactionSeed.addRate(Currency.EUR, today.minusDays(10), 44679)
+    TransactionSeed.addTransaction("EURO CAFE LISBOA", -3843, currency = Currency.EUR)
+    openTransactions()
+
+    rowShouldExist(txTable, "EURO CAFE LISBOA")
+    val row = rows(txTable).find(_.getText.contains("EURO CAFE LISBOA")).get
+    // -38.43 EUR × 4.4679 = -171.70 PLN
+    textShouldAppear(row, "≈")
+    textShouldAppear(row, "171.70")
   }
 }

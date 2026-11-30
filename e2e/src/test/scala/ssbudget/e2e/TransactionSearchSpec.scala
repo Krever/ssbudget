@@ -2,9 +2,7 @@ package ssbudget.e2e
 
 import org.openqa.selenium.{By, Keys, WebElement}
 
-/** The transaction search box: what it matches, how it reports approximate matches, and the filter widening that makes it usable from the page's
-  * triage-first default view.
-  */
+/** The transaction search box: what it matches, how it reports approximate matches, and that it leaves the other filters alone. */
 class TransactionSearchSpec extends E2ESpec {
 
   private def searchBox: WebElement = driver.findElement(By.id("tx-search"))
@@ -70,37 +68,20 @@ class TransactionSearchSpec extends E2ESpec {
     textShouldAppear(txTable, "not counted in the sum")
   }
 
-  it should "widen the triage filter while searching, and restore it when cleared" in {
+  // The page opens on all categories (the triage is the Dashboard's inbox), so a search needs no default of its own: the filters stay as they
+  // are while one types and when one clears the box.
+  it should "leave the category filter alone while searching and after the search is cleared" in {
     seed()
     openTransactions()
 
-    // The page opens on its triage slice. A search is a hunt across everything, so the narrowing filter steps aside...
-    selectedOptionTexts(filtersRow) should contain("Uncategorized")
-
+    selectedOptionTexts(filtersRow) should contain("All categories")
     search("pitula")
-    eventually(selectedOptionTexts(filtersRow) should contain("All categories"))
     textShouldAppear(txTable, "WOJCIECH PITUŁA")
-
-    // ...and comes back, so the search is a detour rather than a one-way door.
-    searchBox.sendKeys(Keys.ESCAPE)
-    eventually(selectedOptionTexts(filtersRow) should contain("Uncategorized"))
-  }
-
-  // The widening is expressed as a default that follows the search term, not as remembered state, so it survives a round trip through the URL. A
-  // stash held only in the page would be empty here and leave the user stranded on "All categories".
-  it should "restore the triage filter after clearing a search that was reloaded" in {
-    seed()
-    openTransactions()
-
-    search("pitula")
-    eventually(selectedOptionTexts(filtersRow) should contain("All categories"))
-
-    driver.navigate().refresh()
-    waitForPage("Transactions")
-    eventually(selectedOptionTexts(filtersRow) should contain("All categories"))
+    selectedOptionTexts(filtersRow) should contain("All categories")
 
     searchBox.sendKeys(Keys.ESCAPE)
-    eventually(selectedOptionTexts(filtersRow) should contain("Uncategorized"))
+    textShouldAppear(txTable, "BIEDRONKA")
+    selectedOptionTexts(filtersRow) should contain("All categories")
   }
 
   it should "survive a reload, so a search is linkable like every other filter" in {

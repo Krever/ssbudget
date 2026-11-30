@@ -49,6 +49,7 @@ object TransactionSeed {
       bookedAt: Instant = Instant.now(),
       categoryId: Option[CategoryId] = None,
       categorySource: Option[CategorySource] = None,
+      currency: Currency = Currency.PLN,
   ): BankTransaction = {
     val dedup = UUID.randomUUID().toString
     val tx    = BankTransaction(
@@ -58,7 +59,7 @@ object TransactionSeed {
       entryReference = Some(dedup),
       dedupKey = dedup,
       amountCents = amountCents,
-      currency = Currency.PLN,
+      currency = currency,
       status = TransactionStatus.Booked,
       bookedAt = bookedAt,
       counterpartyName = Some(counterparty),
@@ -74,6 +75,10 @@ object TransactionSeed {
     repos.bankTransactions.insertNew(tx).unsafeRunSync()
     tx
   }
+
+  /** Store the rate of one currency to PLN for one day (`rate` × 10000, as `ExchangeRate` holds it). */
+  def addRate(currency: Currency, day: java.time.LocalDate, rate: Long): Unit =
+    repos.exchangeRates.upsertAll(List(ExchangeRate(currency, Currency.PLN, rate, day, Instant.now()))).unsafeRunSync()
 
   /** Create a category and return its id. A `budgetType` is what surfaces it as a line of the Dashboard's Plan. */
   def addCategory(name: String, budgetType: Option[CategoryBudgetType] = None): CategoryId = {
