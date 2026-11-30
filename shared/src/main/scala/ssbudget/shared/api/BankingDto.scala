@@ -84,6 +84,9 @@ final case class SetCategoryRequest(categoryId: Option[CategoryId]) derives Code
 /** Set (or clear, when None/blank) a transaction's free-text note. */
 final case class SetNoteRequest(note: Option[String]) derives Codec.AsObject
 
+/** The name of a new tag, or the new name of a tag. */
+final case class TagNameRequest(name: String) derives Codec.AsObject
+
 final case class CreateCategory(name: String, color: Option[String], budgetType: Option[CategoryBudgetType] = None) derives Codec.AsObject
 
 /** Full replacement of a category's editable state. Its budget travels as one value, the way [[ssbudget.shared.model.CategoryBudget]] holds it. */

@@ -205,7 +205,7 @@ object Endpoints {
     // Filtering/sorting/capping happen server-side: the browser can't hold thousands of rows. `category` = "all" | "uncategorized" | a categoryId.
     // `q` is the free-text box: diacritic-insensitive, typo-tolerant, ANDed across whitespace-separated terms, and ANDed with the other filters.
     val list: Secured[
-      (Option[String], Option[String], Option[String], Option[Boolean], Option[String], Option[Boolean], Option[Int], Option[String]),
+      (Option[String], Option[String], Option[String], Option[Boolean], Option[String], Option[Boolean], Option[Int], Option[String], Option[String]),
       TransactionListResponse,
     ] =
       secureEndpoint.get
@@ -218,6 +218,7 @@ object Endpoints {
         .in(query[Option[Boolean]]("asc"))
         .in(query[Option[Int]]("limit"))
         .in(query[Option[String]]("q"))
+        .in(query[Option[String]]("tag"))
         .out(jsonBody[TransactionListResponse])
         .errorOut(ApiError.output)
 
@@ -240,6 +241,33 @@ object Endpoints {
         .in(jsonBody[SetNoteRequest])
         .out(jsonBody[BankTransaction])
         .errorOut(ApiError.output)
+
+    // One link of a tag. To add a link that exists, or to remove one that is not there, is not an error.
+    val addTag: Secured[(BankTransactionId, TagId), BankTransaction] =
+      secureEndpoint.post
+        .in("transactions" / path[BankTransactionId]("id") / "tags" / path[TagId]("tagId"))
+        .out(jsonBody[BankTransaction])
+        .errorOut(ApiError.output)
+
+    val removeTag: Secured[(BankTransactionId, TagId), BankTransaction] =
+      secureEndpoint.delete
+        .in("transactions" / path[BankTransactionId]("id") / "tags" / path[TagId]("tagId"))
+        .out(jsonBody[BankTransaction])
+        .errorOut(ApiError.output)
+  }
+
+  object tags {
+    val list: Secured[Unit, List[TagSummary]] =
+      secureEndpoint.get.in("tags").out(jsonBody[List[TagSummary]]).errorOut(ApiError.output)
+
+    val create: Secured[TagNameRequest, Tag] =
+      secureEndpoint.post.in("tags").in(jsonBody[TagNameRequest]).out(jsonBody[Tag]).errorOut(ApiError.output)
+
+    val rename: Secured[(TagId, TagNameRequest), Tag] =
+      secureEndpoint.put.in("tags" / path[TagId]("id")).in(jsonBody[TagNameRequest]).out(jsonBody[Tag]).errorOut(ApiError.output)
+
+    val delete: Secured[TagId, Unit] =
+      secureEndpoint.delete.in("tags" / path[TagId]("id")).errorOut(ApiError.output)
   }
 
   object categories {
@@ -600,7 +628,17 @@ object Endpoints {
 
     object transactions {
       val list: Client[
-        (Option[String], Option[String], Option[String], Option[Boolean], Option[String], Option[Boolean], Option[Int], Option[String]),
+        (
+            Option[String],
+            Option[String],
+            Option[String],
+            Option[Boolean],
+            Option[String],
+            Option[Boolean],
+            Option[Int],
+            Option[String],
+            Option[String],
+        ),
         TransactionListResponse,
       ] =
         baseEndpoint.get
@@ -613,6 +651,7 @@ object Endpoints {
           .in(query[Option[Boolean]]("asc"))
           .in(query[Option[Int]]("limit"))
           .in(query[Option[String]]("q"))
+          .in(query[Option[String]]("tag"))
           .out(jsonBody[TransactionListResponse])
           .errorOut(ApiError.output)
 
@@ -632,6 +671,32 @@ object Endpoints {
           .in(jsonBody[SetNoteRequest])
           .out(jsonBody[BankTransaction])
           .errorOut(ApiError.output)
+
+      val addTag: Client[(BankTransactionId, TagId), BankTransaction] =
+        baseEndpoint.post
+          .in("transactions" / path[BankTransactionId]("id") / "tags" / path[TagId]("tagId"))
+          .out(jsonBody[BankTransaction])
+          .errorOut(ApiError.output)
+
+      val removeTag: Client[(BankTransactionId, TagId), BankTransaction] =
+        baseEndpoint.delete
+          .in("transactions" / path[BankTransactionId]("id") / "tags" / path[TagId]("tagId"))
+          .out(jsonBody[BankTransaction])
+          .errorOut(ApiError.output)
+    }
+
+    object tags {
+      val list: Client[Unit, List[TagSummary]] =
+        baseEndpoint.get.in("tags").out(jsonBody[List[TagSummary]]).errorOut(ApiError.output)
+
+      val create: Client[TagNameRequest, Tag] =
+        baseEndpoint.post.in("tags").in(jsonBody[TagNameRequest]).out(jsonBody[Tag]).errorOut(ApiError.output)
+
+      val rename: Client[(TagId, TagNameRequest), Tag] =
+        baseEndpoint.put.in("tags" / path[TagId]("id")).in(jsonBody[TagNameRequest]).out(jsonBody[Tag]).errorOut(ApiError.output)
+
+      val delete: Client[TagId, Unit] =
+        baseEndpoint.delete.in("tags" / path[TagId]("id")).errorOut(ApiError.output)
     }
 
     object categories {

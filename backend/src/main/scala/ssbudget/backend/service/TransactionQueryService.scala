@@ -27,6 +27,7 @@ class TransactionQueryService(repos: Repositories, details: TransactionDetails) 
       asc: Option[Boolean],
       limit: Option[Int],
       q: Option[String],
+      tag: Option[String] = None,
   ): IO[TransactionListResponse] = {
     // The month dropdown carries period sentinels instead of a YYYY-MM bucket; resolve them to the same [from, to) window the category-spend figures
     // use (see `PeriodWindow`), so drilling into a category budget lists exactly the transactions its number was computed from.
@@ -49,6 +50,7 @@ class TransactionQueryService(repos: Repositories, details: TransactionDetails) 
                      to = window.flatMap(_.until),
                      category = category.filter(_.nonEmpty),
                      hideInternal = hideInternal.getOrElse(false),
+                     tag = tag.filter(_.nonEmpty).map(TagId(_)),
                    )
       // A sentinel that resolves to nothing (no period started, or no closed period yet) means "no such window", not "no filter".
       res       <- if isSentinel && periodOpt.isEmpty then IO.pure(TransactionListResponse(Nil, 0, Nil))

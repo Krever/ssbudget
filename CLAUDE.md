@@ -89,8 +89,19 @@ expects, for spend and for income. Two independent settings per category:
 - **Type** (`CategoryBudgetType`) spreads that figure over the period: Steady / Bill / Subscription, with a per-period manual
   override of what's remaining.
 
-Transactions have no tags, and none are planned (decided 2026-11-26): the note of a transaction and the search on the Transactions
-page do that work. An old migration (V18) says that tags will come; that line is history.
+### Tags
+
+A **tag** is a set of bank transactions that somebody picked (a trip, Christmas), to see what it cost in all. It has no dates and no
+rule: the user puts it on a transaction in the app, or the assistant does it over MCP with the user (the prompt `tag_transactions`).
+A transaction can have several tags.
+
+- **Spent** of a tag = minus the net of its transactions (a refund lowers it), in the primary currency, each one at the rate of its own
+  day (`RateTable`). The split by category is the same net, grouped.
+- A tag has NO effect on free money, the budgets, the averages or the daily record. It is a view, nothing more.
+- `TagService` holds the rules (a name is trimmed, 1–60 characters, unique without regard to case with the case rules of all letters,
+  not only ASCII) and the figures. A batch of links is all or none, at most 100.
+- `TransactionDetails` fills the two fields of a transaction that are not columns: its tags and its amount in the primary currency at
+  the rate of its day. Every read that gives transactions to the page or to MCP goes through it.
 
 A one-off item (an exceptional bill, a bonus) is a category with a `Fixed` budget. The override closes it when no matching
 transaction arrives: the "Paid" / "Received" button of the Plan card sets the remaining amount to zero for the period.

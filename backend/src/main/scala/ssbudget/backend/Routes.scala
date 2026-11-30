@@ -51,6 +51,7 @@ object Routes {
     val categories        = new CategoryService(repos, categorySummaries, ruleEngine, clock)
     val details           = new TransactionDetails(repos)
     val transactions      = new TransactionQueryService(repos, details)
+    val tags              = new TagService(repos, details, clock)
     val backup            = new BackupService(xa, dbPath)
 
     def validateSession(tokenOpt: Option[String]): IO[Either[ApiError, Unit]] =
@@ -121,14 +122,21 @@ object Routes {
       read(Endpoints.jobs.list)(_ => importJobService.listRecent),
       route(Endpoints.jobs.get)(id => importJobService.get(id).map(_.toRight(ApiError.notFound(s"Import job not found: ${id.value}")))),
       // Transactions
-      read(Endpoints.transactions.list) { case (acc, month, cat, hide, sort, asc, limit, q) =>
-        transactions.list(acc, month, cat, hide, sort, asc, limit, q)
+      read(Endpoints.transactions.list) { case (acc, month, cat, hide, sort, asc, limit, q, tag) =>
+        transactions.list(acc, month, cat, hide, sort, asc, limit, q, tag)
       },
       read(Endpoints.transactions.months)(_ => repos.bankTransactions.distinctMonths()),
       route(Endpoints.transactions.setCategory) { case (id, dto) =>
         categorization.setCategory(id, dto.categoryId).flatMap(_.traverse(details.enrichOne))
       },
       route(Endpoints.transactions.setNote) { case (id, dto) => transactions.setNote(id, dto) },
+      route(Endpoints.transactions.addTag) { case (id, tagId) => tags.tagOne(id, tagId) },
+      route(Endpoints.transactions.removeTag) { case (id, tagId) => tags.untagOne(id, tagId) },
+      // Tags
+      read(Endpoints.tags.list)(_ => tags.summaries),
+      route(Endpoints.tags.create)(req => tags.create(req.name)),
+      route(Endpoints.tags.rename) { case (id, req) => tags.rename(id, req.name) },
+      route(Endpoints.tags.delete)(tags.delete),
       // Categories
       read(Endpoints.categories.list)(_ => repos.categories.findAll),
       read(Endpoints.categories.summaries)(_ => categorySummaries.summaries),

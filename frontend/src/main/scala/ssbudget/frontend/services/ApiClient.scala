@@ -265,7 +265,7 @@ class ApiClient(implicit ec: ExecutionContext) {
         q: Option[String],
     ): Future[TransactionListResponse] = {
       val request = interpreter.toRequest(Endpoints.client.transactions.list, Some(baseUri))
-      send(request((accountUid, month, category, Some(hideInternal), Some(sort), Some(asc), limit, q))).map(handleResponse)
+      send(request((accountUid, month, category, Some(hideInternal), Some(sort), Some(asc), limit, q, None))).map(handleResponse)
     }
 
     def months(): Future[List[String]] = {
