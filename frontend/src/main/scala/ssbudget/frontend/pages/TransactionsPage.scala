@@ -350,7 +350,7 @@ object TransactionsPage {
       cls    := "row g-2 align-items-end mb-2",
       idAttr := filtersAnchorId,
       div(
-        cls := "col-12 col-md-4",
+        cls := "col-12 col-md-3",
         label(cls := "form-label small mb-1", forId := "tx-search", "Search"),
         div(
           cls     := "position-relative",

@@ -42,4 +42,17 @@ object TagFigures {
     val total    = positive.map(_.spentCents).sum.toDouble
     positive.map(c => (c.categoryId, c.spentCents / total))
   }
+
+  /** The colour of "other" and of the money with no category. */
+  val Neutral = "#adb5bd"
+
+  /** Colours for the categories that have none of their own (most have none): different enough side by side in a thin bar. */
+  val Palette: Vector[String] = Vector("#0d6efd", "#fd7e14", "#20c997", "#6f42c1", "#d63384", "#ffc107", "#0dcaf0", "#198754", "#dc3545")
+
+  /** The colour of each category of one split: its own colour when it has one, else the next colour of [[Palette]], in the order of the split. */
+  def colours(byCategory: List[TagCategoryAmount], own: Map[CategoryId, String]): Map[Option[CategoryId], String] = {
+    val withoutOwn = byCategory.flatMap(_.categoryId).filterNot(own.contains).distinct
+    val assigned   = withoutOwn.zipWithIndex.map { case (id, i) => Option(id) -> Palette(i % Palette.size) }.toMap
+    byCategory.map(_.categoryId).map(id => id -> id.flatMap(own.get).orElse(assigned.get(id)).getOrElse(Neutral)).toMap
+  }
 }

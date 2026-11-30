@@ -66,4 +66,20 @@ class TagFiguresSpec extends AnyFreeSpec with Matchers {
       TagFigures.barShares(List(c("Refund", -500))) shouldBe Nil
     }
   }
+
+  "the colours of the split" - {
+    "keep the colour of a category, give the others a colour of the palette in order, and Uncategorized the neutral colour" in {
+      val split   = List(c("Hotel", 3000), c("Food", 1000), TagCategoryAmount(None, 500), c("Fuel", 200))
+      val colours = TagFigures.colours(split, own = Map(CategoryId("Food") -> "#123456"))
+      colours(Some(CategoryId("Food"))) shouldBe "#123456"
+      colours(Some(CategoryId("Hotel"))) shouldBe TagFigures.Palette(0)
+      colours(Some(CategoryId("Fuel"))) shouldBe TagFigures.Palette(1)
+      colours(None) shouldBe TagFigures.Neutral
+    }
+
+    "give two categories with no colour of their own two different colours" in {
+      val colours = TagFigures.colours(List(c("A", 3), c("B", 2), c("C", 1)), own = Map.empty)
+      colours.values.toSet.size shouldBe 3
+    }
+  }
 }

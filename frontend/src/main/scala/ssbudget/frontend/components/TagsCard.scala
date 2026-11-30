@@ -23,9 +23,6 @@ object TagsCard {
 
   private def saveFolded(folded: Boolean): Unit = { val _ = Try(dom.window.localStorage.setItem(foldKey, folded.toString)) }
 
-  /** The colour of a category with none of its own, and of "other". */
-  private val neutral = "#adb5bd"
-
   private val columns = 5
 
   def apply(
@@ -51,7 +48,8 @@ object TagsCard {
     def delete(id: TagId): Unit = apiClient.tags.delete(id).foreach { _ => Var.set(stripOf -> None, confirmOf -> None); reload() }
 
     def legend(s: TagSummary, colours: Map[CategoryId, String], names: Map[CategoryId, String]): HtmlElement = {
-      def colour(id: Option[CategoryId]): String = id.flatMap(colours.get).getOrElse(neutral)
+      val byId                                   = TagFigures.colours(s.byCategory, colours)
+      def colour(id: Option[CategoryId]): String = byId.getOrElse(id, TagFigures.Neutral)
       def name(id: Option[CategoryId]): String   = id.flatMap(names.get).getOrElse("Uncategorized")
       val (top, other)                           = TagFigures.legend(s.byCategory, s.spentCents)
       div(
@@ -69,7 +67,9 @@ object TagsCard {
               s"${name(item.categoryId)} ${Formatting.formatMoneyShort(item.spentCents)}",
             ),
           ) ++
-            other.map(o => span(i(cls := "tag-swatch", styleAttr := s"background:$neutral"), s"other ${Formatting.formatMoneyShort(o)}")).toList,
+            other
+              .map(o => span(i(cls := "tag-swatch", styleAttr := s"background:${TagFigures.Neutral}"), s"other ${Formatting.formatMoneyShort(o)}"))
+              .toList,
         ),
       )
     }

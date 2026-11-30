@@ -70,7 +70,7 @@ object AccountsPage {
         cls              := "card",
         dataAttr("card") := "accounts",
         div(
-          cls := "card-body p-0",
+          cls := "card-body p-0 table-responsive-md",
           table(
             cls := "table table-sm table-hover mb-0 accounts-ledger",
             thead(tr(th("Account"), th("Currency"), th(cls := "text-end", "Balance"), th("Updated"), th())),

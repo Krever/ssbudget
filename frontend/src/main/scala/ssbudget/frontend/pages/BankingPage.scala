@@ -339,7 +339,7 @@ object BankingPage {
         small(cls := "text-muted", child.text <-- jobs.map(statsSummary)),
       ),
       div(
-        cls := "card-body p-0",
+        cls := "card-body p-0 table-responsive-md",
         // Current run banner (rebuilds as progress text updates).
         child <-- jobs.map(_.find(_.status == ImportJobStatus.Running)).map {
           case Some(j) =>
@@ -432,7 +432,7 @@ object BankingPage {
   /** Expanded detail (second drill-down level): fatal message, the per-account items table, then connection-level warnings. */
   private def detailPanel(j: ImportJob): HtmlElement =
     div(
-      cls := "p-3 bg-light",
+      cls := "p-3 bg-light table-responsive-md",
       j.message.map(m => div(cls := "text-danger small mb-2", s"Failed: $m")).getOrElse(emptyNode),
       if j.items.isEmpty then div(cls := "text-muted small", "No per-account activity recorded.")
       else
@@ -575,12 +575,15 @@ object BankingPage {
         child <-- groups.combineWith(connections).combineWith(accounts).map { case (gs, conns, accs) =>
           if gs.isEmpty then p(cls := "text-muted mb-3", "No card groups yet.")
           else
-            table(
-              cls                  := "table table-sm align-middle mb-3",
-              thead(
-                tr(th("Group"), th(cls := "text-end", "Limit"), th(cls := "text-end", "Remaining"), th("Counts as"), th()),
+            div(
+              cls                  := "table-responsive-md",
+              table(
+                cls := "table table-sm align-middle mb-3",
+                thead(
+                  tr(th("Group"), th(cls := "text-end", "Limit"), th(cls := "text-end", "Remaining"), th("Counts as"), th()),
+                ),
+                tbody(gs.map(g => cardGroupRow(g, conns, accs, deleteGroup, linkGroup, setGroupLimit, createAndLinkGroup))),
               ),
-              tbody(gs.map(g => cardGroupRow(g, conns, accs, deleteGroup, linkGroup, setGroupLimit, createAndLinkGroup))),
             )
         },
         // New group form
@@ -800,7 +803,7 @@ object BankingPage {
       if view.accounts.isEmpty then emptyNode
       else
         div(
-          cls := "card-body p-0",
+          cls := "card-body p-0 table-responsive-md",
           table(
             cls := "table table-sm align-middle mb-0 accounts-ledger",
             thead(tr(th("Bank account"), th(cls := "text-end", "Balance"), th(cls := "w-pct-42", "Counts as"))),
