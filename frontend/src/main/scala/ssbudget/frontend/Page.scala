@@ -15,8 +15,8 @@ object Page {
   case object NotFound        extends Page
 
   /** Transactions page, with its filters as arguments so a filtered view can be linked to (the category-budget drill-down on the Dashboard) and
-    * survives a reload. `None` means "whatever the page defaults to", so a bare `/transactions` keeps the triage-first defaults: uncategorized, all
-    * months, all accounts, internal transfers hidden.
+    * survives a reload. `None` means "whatever the page defaults to", so a bare `/transactions` keeps the defaults: all categories, all months, all
+    * accounts, all tags, internal transfers hidden.
     */
   case class Transactions(
       category: Option[String] = None, // "all" | "uncategorized" | a category id
@@ -24,6 +24,7 @@ object Page {
       account: Option[String] = None,  // ebAccountUid
       hideInternal: Option[Boolean] = None,
       q: Option[String] = None,        // free-text search; matched against counterparty, remittance, bank code, IBAN and note
+      tag: Option[String] = None,      // a tag id: only the transactions with this tag
   ) extends Page
 
   /** Page identity ignoring arguments — a canonical instance of the same page. Used for nav highlighting and to keep one page instance mounted while

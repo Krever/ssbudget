@@ -263,9 +263,10 @@ class ApiClient(implicit ec: ExecutionContext) {
         asc: Boolean,
         limit: Option[Int],
         q: Option[String],
+        tag: Option[String] = None,
     ): Future[TransactionListResponse] = {
       val request = interpreter.toRequest(Endpoints.client.transactions.list, Some(baseUri))
-      send(request((accountUid, month, category, Some(hideInternal), Some(sort), Some(asc), limit, q, None))).map(handleResponse)
+      send(request((accountUid, month, category, Some(hideInternal), Some(sort), Some(asc), limit, q, tag))).map(handleResponse)
     }
 
     def months(): Future[List[String]] = {
@@ -281,6 +282,38 @@ class ApiClient(implicit ec: ExecutionContext) {
     def setNote(id: BankTransactionId, req: SetNoteRequest): Future[BankTransaction] = {
       val request = interpreter.toRequest(Endpoints.client.transactions.setNote, Some(baseUri))
       send(request((id, req))).map(handleResponse)
+    }
+
+    def addTag(id: BankTransactionId, tagId: TagId): Future[BankTransaction] = {
+      val request = interpreter.toRequest(Endpoints.client.transactions.addTag, Some(baseUri))
+      send(request((id, tagId))).map(handleResponse)
+    }
+
+    def removeTag(id: BankTransactionId, tagId: TagId): Future[BankTransaction] = {
+      val request = interpreter.toRequest(Endpoints.client.transactions.removeTag, Some(baseUri))
+      send(request((id, tagId))).map(handleResponse)
+    }
+  }
+
+  object tags {
+    def list(): Future[List[TagSummary]] = {
+      val request = interpreter.toRequest(Endpoints.client.tags.list, Some(baseUri))
+      send(request(())).map(handleResponse)
+    }
+
+    def create(name: String): Future[Tag] = {
+      val request = interpreter.toRequest(Endpoints.client.tags.create, Some(baseUri))
+      send(request(TagNameRequest(name))).map(handleResponse)
+    }
+
+    def rename(id: TagId, name: String): Future[Tag] = {
+      val request = interpreter.toRequest(Endpoints.client.tags.rename, Some(baseUri))
+      send(request((id, TagNameRequest(name)))).map(handleResponse)
+    }
+
+    def delete(id: TagId): Future[Unit] = {
+      val request = interpreter.toRequest(Endpoints.client.tags.delete, Some(baseUri))
+      send(request(id)).map(handleResponse)
     }
   }
 

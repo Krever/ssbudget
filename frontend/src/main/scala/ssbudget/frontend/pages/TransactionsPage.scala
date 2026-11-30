@@ -3,7 +3,7 @@ package ssbudget.frontend.pages
 import com.raquo.laminar.api.L.*
 import io.circe.syntax.*
 import org.scalajs.dom
-import ssbudget.frontend.components.{InlineEdit, Loading, MonthlyHistoryChart, RuleModal, TransactionRow}
+import ssbudget.frontend.components.{InlineEdit, Loading, MonthlyHistoryChart, RuleModal, TagsCard, TransactionRow}
 import ssbudget.frontend.services.ApiClient
 import ssbudget.frontend.util.MoneyFormatter
 import ssbudget.frontend.{Page, Router}
@@ -30,6 +30,8 @@ import ssbudget.shared.model.{
   ClassificationRule,
   ClassificationRuleId,
   Money,
+  TagId,
+  TagSummary,
 }
 
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -59,9 +61,9 @@ object TransactionsPage {
   private def saveFlag(key: String, value: Boolean): Unit = dom.window.localStorage.setItem(key, value.toString)
 
   def apply(apiClient: ApiClient, initialPage: Page.Transactions): HtmlElement = {
-    val txVar          = Var(List.empty[BankTransaction]) // current page (server-capped)
-    val totalVar       = Var(0)                           // total matching the filters, before the cap
-    val sumsVar        = Var(List.empty[Money])           // net sum per currency over the FULL match (not just the page)
+    val txVar          = Var(List.empty[BankTransaction])   // current page (server-capped)
+    val totalVar       = Var(0)                             // total matching the filters, before the cap
+    val sumsVar        = Var(List.empty[Money])             // net sum per currency over the FULL match (not just the page)
     val catsVar        = Var(List.empty[Category])
     val summariesVar   = Var(List.empty[CategorySummary])
     val rulesVar       = Var(List.empty[ClassificationRule])
@@ -77,10 +79,12 @@ object TransactionsPage {
     // default — reads the committed one, so a keystroke can't send a request on its own.
     val searchVar      = Var(initialPage.q.getOrElse(""))
     val activeSearch   = Var(initialPage.q.getOrElse(""))
-    val nearVar        = Var(List.empty[BankTransaction]) // rows that only matched after a typo allowance
-    val sortBy         = Var("date")                      // "date" | "amount"
-    val sortAsc        = Var(false)                       // default: date descending (newest first)
+    val nearVar        = Var(List.empty[BankTransaction])   // rows that only matched after a typo allowance
+    val sortBy         = Var("date")                        // "date" | "amount"
+    val sortAsc        = Var(false)                         // default: date descending (newest first)
     val ruleModalState = Var(Option.empty[RuleModal.Seed])
+    val tagsVar        = Var(List.empty[TagSummary])
+    val tagFilter      = Var(initialPage.tag.getOrElse("")) // "" = all tags
 
     def searchTerm: Option[String] = Some(activeSearch.now().trim).filter(_.nonEmpty)
 
@@ -108,6 +112,15 @@ object TransactionsPage {
         case Failure(_) => () // connections drive the account dropdown + friendly labels; ignore failures
       }
 
+    // A tag filter that names no tag (the tag was deleted, or an old link) is cleared, so the table does not stay empty with no sign why.
+    def loadTags(): Unit =
+      apiClient.tags.list().onComplete {
+        case Success(ts) =>
+          tagsVar.set(ts)
+          if tagFilter.now().nonEmpty && !ts.exists(_.id.value == tagFilter.now()) then tagFilter.set("")
+        case Failure(_)  => () // without the tags the card and the chips are empty; the rest of the page works
+      }
+
     def loadMonths(): Unit =
       apiClient.transactions.months().onComplete {
         case Success(m) => monthsVar.set(m)
@@ -127,6 +140,7 @@ object TransactionsPage {
           asc = sortAsc.now(),
           limit = None,                          // server applies its display cap
           q = searchTerm,
+          tag = Some(tagFilter.now()).filter(_.nonEmpty),
         )
         .onComplete {
           // One batched set: written one at a time, the table would render a frame pairing the new rows with the previous response's near list.
@@ -146,6 +160,7 @@ object TransactionsPage {
         .combineWith(sortBy.signal)
         .combineWith(sortAsc.signal)
         .combineWith(activeSearch.signal)
+        .combineWith(tagFilter.signal)
 
     // The URL carries the shareable copy of the filter state; the Vars stay the working state the controls bind to. Both directions compare before
     // writing, so a change settles after one hop instead of ping-ponging. Sort stays local — it's a view preference, not a filter.
@@ -157,6 +172,7 @@ object TransactionsPage {
         account = Some(accountFilter.now()).filter(_.nonEmpty),
         hideInternal = Some(hideInternal.now()).filter(_ != defaultHideInternal),
         q = searchTerm,
+        tag = Some(tagFilter.now()).filter(_.nonEmpty),
       )
 
     // One batched `Var.set` per direction: setting the Vars one at a time would fire `filtersTrigger` (and a fetch) once per filter, and the responses
@@ -167,8 +183,10 @@ object TransactionsPage {
       val month    = p.month.getOrElse(defaultMonth)
       val account  = p.account.getOrElse("")
       val internal = p.hideInternal.getOrElse(defaultHideInternal)
-      val current  = (categoryFilter.now(), monthFilter.now(), accountFilter.now(), hideInternal.now(), activeSearch.now())
-      if current != (category, month, account, internal, search) then Var.set(
+      val tag      = p.tag.getOrElse("")
+      val current  = (categoryFilter.now(), monthFilter.now(), accountFilter.now(), hideInternal.now(), activeSearch.now(), tagFilter.now())
+      if current != (category, month, account, internal, search, tag) then Var.set(
+        tagFilter      -> tag,
         categoryFilter -> category,
         monthFilter    -> month,
         accountFilter  -> account,
@@ -190,6 +208,18 @@ object TransactionsPage {
         case Failure(ex)      => errorVar.set(Some(s"Failed to set category: ${ex.getMessage}"))
       }
 
+    // Only the Tag filter changes; the table comes into view, as after a drill-down.
+    def pickTag(id: TagId): Unit = {
+      tagFilter.set(id.value)
+      Option(dom.document.getElementById(filtersAnchorId)).foreach(_.scrollIntoView(true))
+    }
+
+    def tagsChanged(updated: BankTransaction): Unit = {
+      txVar.update(_.map(t => if t.id == updated.id then updated else t))
+      nearVar.update(_.map(t => if t.id == updated.id then updated else t))
+      loadTags()
+    }
+
     def setNote(txId: ssbudget.shared.model.BankTransactionId, note: Option[String]): Unit =
       apiClient.transactions.setNote(txId, SetNoteRequest(note)).onComplete {
         case Success(updated) => txVar.update(_.map(t => if t.id == updated.id then updated else t))
@@ -204,6 +234,7 @@ object TransactionsPage {
         loadRules()
         loadConnections()
         loadMonths()
+        loadTags()
       },
       // A fetch goes out per pause in typing, not per keystroke; the dropdowns are discrete choices and need no such treatment.
       searchVar.signal.changes.debounce(250) --> activeSearch.writer,
@@ -233,6 +264,14 @@ object TransactionsPage {
         () => { loadRules(); loadCategories(); loadSummaries(); loadTransactions() },
         seed => ruleModalState.set(Some(seed)),
       ),
+      TagsCard(
+        tagsVar.signal,
+        catsVar.signal,
+        tagFilter.signal.map(id => Option.when(id.nonEmpty)(TagId(id))),
+        pickTag,
+        apiClient,
+        () => loadTags(),
+      ),
       filtersRow(
         monthsVar.signal,
         connsVar.signal,
@@ -242,6 +281,8 @@ object TransactionsPage {
         categoryFilter,
         hideInternal,
         searchVar,
+        tagsVar.signal,
+        tagFilter,
       ),
       transactionsTable(
         txVar.signal,
@@ -263,6 +304,8 @@ object TransactionsPage {
             openRule = seed => ruleModalState.set(Some(seed)),
             onCategoryCreated = () => { loadCategories(); loadSummaries() },
             showAccountAndStatus = true,
+            tags = tagsVar.signal,
+            onTagsChanged = tagsChanged,
           ),
       ),
       RuleModal(
@@ -300,6 +343,8 @@ object TransactionsPage {
       categoryFilter: Var[String],
       hideInternal: Var[Boolean],
       search: Var[String],
+      tags: Signal[List[TagSummary]],
+      tagFilter: Var[String],
   ): HtmlElement =
     div(
       cls    := "row g-2 align-items-end mb-2",
@@ -317,7 +362,7 @@ object TransactionsPage {
             cls         := "no-caret",                   // form-select paints a dropdown caret we don't want on a text box
             value <-- search.signal,
             onInput.mapToValue --> search.writer,
-            // Escape clears the box, which also restores the category filter the search widened.
+            // Escape clears the box.
             onKeyDown.filter(_.key == "Escape") --> { _ => search.set("") },
           ),
           child.maybe <-- search.signal.map(v =>
@@ -338,12 +383,24 @@ object TransactionsPage {
         select(
           cls     := "form-select form-select-sm",
           onChange.mapToValue --> categoryFilter.writer,
-          option(value := CategoryFilter.Uncategorized, "Uncategorized"),
           option(value := CategoryFilter.All, "All categories"),
+          option(value := CategoryFilter.Uncategorized, "Uncategorized"),
           children <-- cats.map(_.map(c => option(value := c.id.value, c.name))),
           // Declared AFTER the options and re-applied whenever the category list changes: a drill-down link arrives with a category id already
           // selected, but the categories load asynchronously, and a <select> silently drops a value that matches no option yet.
           value <-- categoryFilter.signal.combineWith(cats).map { case (selected, _) => selected },
+        ),
+      ),
+      div(
+        cls := "col-auto",
+        label(cls := "form-label small mb-1", "Tag"),
+        select(
+          cls     := "form-select form-select-sm",
+          onChange.mapToValue --> tagFilter.writer,
+          option(value := "", "All tags"),
+          children <-- tags.map(_.map(t => option(value := t.id.value, t.name))),
+          // After the options, and again when they arrive (see CLAUDE.md): a tag id from the URL comes before the tags load.
+          value <-- tagFilter.signal.combineWith(tags).map { case (selected, _) => selected },
         ),
       ),
       div(
@@ -431,10 +488,11 @@ object TransactionsPage {
               sortableTh("amount", "Amount", "text-end"),
               th("Status"),
               th("Category"),
+              th("Tags"),
             ),
           ),
           tbody(
-            child <-- loading.map(l => if l then tr(td(colSpan := 6, cls := "text-center py-3", "Loading…")) else emptyNode),
+            child <-- loading.map(l => if l then tr(td(colSpan := 7, cls := "text-center py-3", "Loading…")) else emptyNode),
             // Rows depend only on txs + conns; the per-row category combobox and rule badge subscribe to `cats`/`rules` themselves, so creating a
             // category or editing a rule doesn't rebuild every row.
             //
@@ -454,7 +512,7 @@ object TransactionsPage {
                       tr(
                         cls := "table-light",
                         td(
-                          colSpan := 6,
+                          colSpan := 7,
                           cls     := "text-muted small py-1",
                           cls     := "spaced",
                           s"${approximate.size} similar ${if approximate.size == 1 then "match" else "matches"} — not counted in the sum",

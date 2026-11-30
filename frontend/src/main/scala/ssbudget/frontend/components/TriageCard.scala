@@ -4,13 +4,13 @@ import com.raquo.laminar.api.L.*
 import ssbudget.frontend.services.{ApiClient, DataService}
 import ssbudget.frontend.{Page, Router}
 import ssbudget.shared.api.{CategoryFilter, SetNoteRequest}
-import ssbudget.shared.model.{BankTransaction, BankTransactionId, Category, CategoryId, ClassificationRule}
+import ssbudget.shared.model.{BankTransaction, BankTransactionId, Category, CategoryId, ClassificationRule, TagSummary}
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.util.{Failure, Success}
 
 /** The inbox: the uncategorized transactions, newest first, on the Dashboard. It is THE place to categorize. Each row is the full row of the
-  * Transactions page ([[TransactionRow]]): the category, "+ rule", the note. There are no filters; the Transactions page has them.
+  * Transactions page ([[TransactionRow]]): the category, "+ rule", the note, the tags. There are no filters; the Transactions page has them.
   *
   * The card is always there. With nothing to categorize it says so, so that it is always in the same place.
   */
@@ -30,6 +30,7 @@ object TriageCard {
     val loadedVar      = Var(false)
     val rulesVar       = Var(List.empty[ClassificationRule])
     val ruleModalState = Var(Option.empty[RuleModal.Seed])
+    val tagsVar        = Var(List.empty[TagSummary])
 
     // Every category, from the same load the rest of the Dashboard is drawn from.
     val cats: Signal[List[Category]] = dataService.categorySummaries.map(_.map(_.category))
@@ -45,6 +46,12 @@ object TriageCard {
       apiClient.rules.list().onComplete {
         case Success(r) => rulesVar.set(r)
         case Failure(_) => () // without the rules there is no rule badge; nothing else depends on them here
+      }
+
+    def loadTags(): Unit =
+      apiClient.tags.list().onComplete {
+        case Success(ts) => tagsVar.set(ts)
+        case Failure(_)  => () // without the tags the chips are empty; the rest of the card works
       }
 
     def patch(updated: BankTransaction): Unit = txVar.update(_.map(t => if t.id == updated.id then updated else t))
@@ -71,11 +78,14 @@ object TriageCard {
       openRule = seed => ruleModalState.set(Some(seed)),
       onCategoryCreated = () => { val _ = dataService.initialize(); () },
       showAccountAndStatus = false,
+      tags = tagsVar.signal,
+      // A tag does not take the row out of the backlog: the row stays, with its tag.
+      onTagsChanged = updated => { patch(updated); loadTags() },
     )
 
     div(
       cls := "card mb-3",
-      onMountCallback { _ => loadTransactions(); loadRules() },
+      onMountCallback { _ => loadTransactions(); loadRules(); loadTags() },
       div(
         cls := "card-header py-2 d-flex justify-content-between align-items-center",
         span("To categorize", child.text <-- totalVar.signal.map(n => s" ($n)")),

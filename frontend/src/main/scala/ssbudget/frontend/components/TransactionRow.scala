@@ -3,11 +3,22 @@ package ssbudget.frontend.components
 import com.raquo.laminar.api.L.*
 import ssbudget.frontend.services.ApiClient
 import ssbudget.frontend.util.{Formatting, MoneyFormatter}
-import ssbudget.shared.model.{BankTransaction, BankTransactionId, Category, CategoryId, CategorySource, ClassificationRule, TransactionStatus}
+import ssbudget.shared.model.{
+  BankTransaction,
+  BankTransactionId,
+  Category,
+  CategoryId,
+  CategorySource,
+  ClassificationRule,
+  TagSummary,
+  TransactionStatus,
+}
 import ssbudget.shared.rules.RuleMatcher
 
-/** One transaction as a table row, with all its tools: the category, "+ rule", the rule badge, the note and the amount in the primary currency. The
-  * Transactions page and the Dashboard inbox both use it, so the two never drift apart.
+import scala.concurrent.ExecutionContext.Implicits.global
+
+/** One transaction as a table row, with all its tools: the category, "+ rule", the rule badge, the note, the tags and the amount in the primary
+  * currency. The Transactions page and the Dashboard inbox both use it, so the two never drift apart.
   */
 object TransactionRow {
 
@@ -19,6 +30,10 @@ object TransactionRow {
     *   opens the rule modal of the page: "+ rule" seeds it from the row, the rule badge from the rule
     * @param showAccountAndStatus
     *   the Account and Status columns. The Dashboard inbox leaves them out
+    * @param tags
+    *   all tags, for the names on the chips and the list of "+ tag"
+    * @param onTagsChanged
+    *   gets the transaction after a tag went on or came off: the page puts it in its row and loads the tag figures again
     */
   final case class Context(
       cats: Signal[List[Category]],
@@ -30,6 +45,8 @@ object TransactionRow {
       openRule: RuleModal.Seed => Unit,
       onCategoryCreated: () => Unit,
       showAccountAndStatus: Boolean,
+      tags: Signal[List[TagSummary]],
+      onTagsChanged: BankTransaction => Unit,
   )
 
   def apply(t: BankTransaction, ctx: Context): HtmlElement = {
@@ -76,6 +93,13 @@ object TransactionRow {
             "+ rule",
           ),
         ),
+      ),
+      TagsCell(
+        t,
+        ctx.tags,
+        onAdd = id => ctx.apiClient.transactions.addTag(t.id, id).foreach(ctx.onTagsChanged),
+        onRemove = id => ctx.apiClient.transactions.removeTag(t.id, id).foreach(ctx.onTagsChanged),
+        onCreate = name => ctx.apiClient.tags.create(name).flatMap(tag => ctx.apiClient.transactions.addTag(t.id, tag.id)).foreach(ctx.onTagsChanged),
       ),
     )
   }
