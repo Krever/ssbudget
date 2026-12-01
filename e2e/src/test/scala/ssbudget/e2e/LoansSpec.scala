@@ -7,10 +7,12 @@ import ssbudget.shared.model.*
 import java.time.temporal.ChronoUnit
 import java.time.{Instant, LocalDate, ZoneOffset}
 
-/** Loans on the Dashboard: a group of their own, outside net worth, each with what is still owed and its details on unfold. */
+/** Loans on the Dashboard: a card of their own under the accounts, outside net worth, each with what is still owed and its details on unfold. */
 class LoansSpec extends E2ESpec {
 
   private def accounts = findCard("Accounts")
+
+  private def loans = findCard("Loans")
 
   private def summary = driver.findElement(By.cssSelector(".ledger-summary"))
 
@@ -30,21 +32,24 @@ class LoansSpec extends E2ESpec {
 
     driver.navigate().refresh()
     waitForPage("Dashboard")
-    textShouldAppear(accounts, "Loans")
-    textShouldAppear(accounts, "not in net worth")
-    val row = accounts.findElement(By.cssSelector("[data-loan='e2e-loan']"))
+    // A card of its own, under the accounts: the total owed in its header.
+    textShouldAppear(loans, "99,328.77")
+    withoutImplicitWait(accounts.findElements(By.cssSelector("[data-loan]")).size) shouldBe 0
+    val row = loans.findElement(By.cssSelector("[data-loan='e2e-loan']"))
     textShouldAppear(row, "99,328.77")
     textShouldAppear(row, "est.")
     textShouldAppear(row, "83% left")
     summary.getText shouldBe netWorthBefore
 
     row.click()
-    val details = accounts.findElement(By.cssSelector("[data-loan-details='e2e-loan']"))
+    val details = loans.findElement(By.cssSelector("[data-loan-details='e2e-loan']"))
     textShouldAppear(details, "1,000.00")
     textShouldAppear(details, "6.00%")
 
     click(details, "Delete loan")
-    click(accounts.findElement(By.cssSelector("[data-loan-details='e2e-loan']")), "Delete")
-    eventually(withoutImplicitWait(accounts.findElements(By.cssSelector("[data-loan='e2e-loan']")).size) shouldBe 0)
+    click(loans.findElement(By.cssSelector("[data-loan-details='e2e-loan']")), "Delete")
+    // With no loan left, the card goes.
+    eventually(withoutImplicitWait(driver.findElements(By.cssSelector("[data-loan='e2e-loan']")).size) shouldBe 0)
+    withoutImplicitWait(driver.findElements(By.xpath("//span[text()='Loans']")).size) shouldBe 0
   }
 }

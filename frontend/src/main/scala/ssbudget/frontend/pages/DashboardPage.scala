@@ -134,7 +134,7 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
       div(
         cls := "row g-3",
         // Left: why the headline is what it is, and the balances behind it. Right: the plan — everything still expected to move.
-        div(cls := "col-lg-5", freeMoneyCard(), accountsCard()),
+        div(cls := "col-lg-5", freeMoneyCard(), accountsCard(), loansCard()),
         div(cls := "col-lg-7", PlanCard(dataService, readOnly)),
       ),
       // Full width, below the two columns: triage rows are the one thing here that needs room for a bank description to stay readable. A closed
@@ -468,8 +468,6 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
             ),
           ),
           tbody(children <-- ledgerRows),
-          // Loans: what is still owed, in a group of their own. They are not accounts and are in no figure of the table or the strip.
-          tbody(children <-- loanRows),
         ),
         ledgerSummary(),
       ),
@@ -509,8 +507,38 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
   private val openLoan      = Var(Option.empty[LoanId]) // the loan whose details are open
   private val confirmLoanOf = Var(Option.empty[LoanId]) // the loan whose delete waits for a confirmation
 
-  /** The group of the loans: a heading with the total owed (added to nothing), a row for each loan with what is still owed ("est." when it is carried
-    * from a statement), and its details when it is open.
+  /** The loans, in a card of their own under the accounts (they are not accounts, and in no figure of that card): the total owed in the header, a row
+    * for each loan. There is no card when there is no loan.
+    */
+  private def loansCard(): Modifier[HtmlElement] =
+    child.maybe <-- dataService.loans.map(_.nonEmpty).distinct.map { some =>
+      Option.when(some)(
+        div(
+          cls := "card mb-3",
+          div(
+            cls := "card-header py-2 d-flex justify-content-between align-items-center",
+            span("Loans"),
+            // In the primary currency, as every amount of the rows.
+            span(
+              cls := "ledger-num",
+              child.text <-- dataService.loans
+                .map(ls => MoneyFormatter.formatBare(ls.flatMap(l => l.principalPrimaryCents.orElse(l.principalCents)).sum)),
+            ),
+          ),
+          div(
+            cls := "card-body p-0",
+            table(
+              cls := "table table-sm table-hover mb-0 accounts-ledger",
+              thead(tr(th(), th(cls := "text-end", child.text <-- dataService.primaryCurrency.map(c => s"Owed, ${c.code}")))),
+              tbody(children <-- loanRows),
+            ),
+          ),
+        ),
+      )
+    }
+
+  /** A row for each loan with what is still owed (the percent of the full amount, "est." when it is carried from a statement), and its details when
+    * it is open.
     */
   private def loanRows: Signal[List[HtmlElement]] =
     dataService.loans.combineWith(openLoan.signal).combineWith(confirmLoanOf.signal).combineWith(dataService.primaryCurrency).map {
@@ -519,22 +547,13 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
         def day(d: LocalDate): String  = Formatting.formatDate(d.atStartOfDay(ZoneOffset.UTC).toInstant)
         if loans.isEmpty then Nil
         else {
-          val heading = tr(
-            cls                     := "ledger-group",
-            dataAttr("group-total") := "loans",
-            td("Loans", span(cls := "ledger-count", "not in net worth")),
-            td(),
-            // In the primary currency, as every amount of the ledger.
-            td(cls := "ledger-num", money(loans.flatMap(l => l.principalPrimaryCents.orElse(l.principalCents)).sum)),
-          )
-          heading :: loans.flatMap { st =>
+          loans.flatMap { st =>
             val id      = st.loan.id
             val row     = tr(
               cls              := "clickable",
               dataAttr("loan") := id.value,
               onClick --> { _ => openLoan.update(o => if o.contains(id) then None else Some(id)) },
               td(st.loan.name, if st.paidOff then span(cls := "ledger-sub", "paid off") else emptyNode),
-              td(),
               td(
                 cls := "ledger-num",
                 st.principalPrimaryCents.orElse(st.principalCents).map(money).getOrElse("—"),
@@ -557,7 +576,7 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
                 tr(
                   dataAttr("loan-details") := id.value,
                   td(
-                    colSpan := 3,
+                    colSpan := 2,
                     cls     := "small text-muted",
                     div(
                       st.lastPaymentCents.fold("No payment yet")(c => s"Instalment ${money(c)}"),
