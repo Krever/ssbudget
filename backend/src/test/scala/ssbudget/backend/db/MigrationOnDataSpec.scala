@@ -45,6 +45,16 @@ class MigrationOnDataSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
     "INSERT INTO exchange_rates (from_currency, to_currency, rate, fetched_at) VALUES ('ISK', 'PLN', 280, '2026-01-29T10:00:00Z')",
     "INSERT INTO exchange_rates (from_currency, to_currency, rate, fetched_at) VALUES ('ISK', 'PLN', 300, '2026-02-17T10:00:00Z')",
     "INSERT INTO periods (id, started_at, expected_end, ended_at, planned_saving_cents) VALUES ('p1', '2026-02-25T08:54:10Z', '2026-03-25', NULL, 0)",
+    "INSERT INTO periods (id, started_at, expected_end, ended_at, planned_saving_cents) VALUES ('p0', '2026-01-25T08:00:00Z', '2026-02-25', '2026-02-25T08:54:10Z', 0)",
+    // V38: a script wrote the balance of a manual account at the instant a period closed, and earlier that day. Both move to the end of the day
+    // before. A record
+    // of a bank account on that day stays: it is a sync.
+    """INSERT INTO accounts (id, name, currency, role, balance_cents, balance_source, balance_updated_at)
+       VALUES ('man', 'Broker', 'PLN', 'investment', 700000, 'manual', '2026-02-25T08:54:10Z')""",
+    "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('m1', 'man', 690000, 'PLN', '2026-02-25T08:54:10Z')",
+    "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('m2', 'man', 680000, 'PLN', '2026-02-25T06:00:00Z')",
+    "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('m3', 'man', 670000, 'PLN', '2026-02-26T09:00:00Z')",
+    "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('b1', 'acc', 150000, 'PLN', '2026-02-25T06:00:00Z')",
   )
 
   /** A database file at `seedVersion` with the seed rows, made with plain connections as an old build of the application left it. */
@@ -69,13 +79,17 @@ class MigrationOnDataSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
     seededDatabase.flatMap { url =>
       Database.migrateAndTransactor(url).use { xa =>
         (for {
-          snapshots  <- sql"SELECT id, amount, recorded_at FROM balance_snapshots ORDER BY recorded_at".query[(String, Long, String)].to[List]
+          snapshots  <- sql"SELECT id, amount, recorded_at FROM balance_snapshots WHERE id LIKE 's%' ORDER BY recorded_at"
+                          .query[(String, Long, String)]
+                          .to[List]
+          moved      <-
+            sql"SELECT id, recorded_at FROM balance_snapshots WHERE id IN ('m1', 'm2', 'm3', 'b1') ORDER BY id".query[(String, String)].to[List]
           tx         <- sql"""SELECT connection_id, amount_cents, booked_at, imported_at, category_id, raw_json, note
                               FROM bank_transactions""".query[(String, Long, String, String, Option[String], String, Option[String])].to[List]
           rates      <- sql"SELECT from_currency, on_date, rate, fetched_at FROM exchange_rates ORDER BY on_date"
                           .query[(String, String, Long, String)]
                           .to[List]
-          period     <- sql"SELECT started_at, expected_end FROM periods".query[(String, String)].unique
+          period     <- sql"SELECT started_at, expected_end FROM periods WHERE id = 'p1'".query[(String, String)].unique
           viewRows   <- sql"SELECT COUNT(*) FROM v_transactions".query[Int].unique
           keysOn     <- sql"PRAGMA foreign_keys".query[Int].unique
           violations <- sql"SELECT COUNT(*) FROM pragma_foreign_key_check".query[Int].unique
@@ -88,6 +102,14 @@ class MigrationOnDataSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
             ("s9", 400L, "2026-03-01T10:00:05.900Z"),
           )
           period shouldBe (("2026-02-25T08:54:10.000Z", "2026-03-25"))
+          // V38: the records of the manual account on the boundary day, at or before the boundary, are of the day before now; the rest stay.
+          moved shouldBe List(
+            ("b1", "2026-02-25T06:00:00.000Z"),
+            // The end of the day before; 06:00 and 08:54:10 keep their order in the milliseconds (06:00 is 250/1000 of the day).
+            ("m1", "2026-02-24T23:59:59.370Z"),
+            ("m2", "2026-02-24T23:59:59.250Z"),
+            ("m3", "2026-02-26T09:00:00.000Z"),
+          )
           // V33 made two tables again: every value of the rows is as it was, but for the form of the instants.
           tx shouldBe List(("conn", -1234L, "2026-03-02T00:00:00.000Z", "2026-07-10T20:46:09.174Z", Some("food"), """{"a":1}""", Some("a note")))
           // V36: the day of each rate is the day it was fetched on, one rate for each pair and day.

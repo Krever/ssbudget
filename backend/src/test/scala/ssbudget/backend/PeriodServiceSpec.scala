@@ -70,13 +70,14 @@ class PeriodServiceSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
                  VALUES ('link1', 'conn1', 'uid-spend', 'account', 'spend')""".update.run
       _ <- sql"INSERT INTO categories (id, name, color) VALUES ('groc', 'Groceries', '#888')".update.run
       _ <- sql"INSERT INTO categories (id, name, color, transfer_account_id) VALUES ('brk', 'Broker', '#888', 'inv')".update.run
-      // Recorded balances at the two boundaries. The one of the investment at the end is recorded at the instant itself: "at or before" has it.
-      _ <- balance("b1", "spend", 100000, "2026-03-01T08:00:00Z")
-      _ <- balance("b2", "spend", 150000, "2026-04-01T07:00:00Z")
-      _ <- balance("b3", "sav", 500000, "2026-03-01T07:00:00Z")
+      // Recorded balances at the two boundaries: each on the day before the boundary's day, because a boundary is the end of that day (a record of
+      // the boundary's own day is of the next period).
+      _ <- balance("b1", "spend", 100000, "2026-02-28T08:00:00Z")
+      _ <- balance("b2", "spend", 150000, "2026-03-31T07:00:00Z")
+      _ <- balance("b3", "sav", 500000, "2026-02-28T07:00:00Z")
       _ <- balance("b4", "sav", 560000, "2026-03-31T12:00:00Z")
-      _ <- balance("b5", "inv", 1000000, "2026-03-01T08:00:00Z")
-      _ <- balance("b6", "inv", 900000, "2026-04-01T08:00:00Z")
+      _ <- balance("b5", "inv", 1000000, "2026-02-28T08:00:00Z")
+      _ <- balance("b6", "inv", 900000, "2026-03-31T08:00:00Z")
       _ <- balance("b7", "hold", 80000, "2026-03-30T10:00:00Z")
       _ <- tx("pay", 800000, "2026-03-05", internal = false, None)
       _ <- tx("food", -200000, "2026-03-10", internal = false, Some("groc"))
@@ -166,7 +167,7 @@ class PeriodServiceSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
       _ <- sql"""INSERT INTO accounts (id, name, currency, role, balance_cents, balance_source, balance_updated_at)
                  VALUES ('eur', 'eur', 'EUR', 'savings', 110000, 'manual', ${instant("2026-06-10T10:00:00Z")})""".update.run
       _ <- sql"""INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at)
-                 VALUES ('e1', 'eur', 100000, 'EUR', ${instant("2026-03-01T07:00:00Z")})""".update.run
+                 VALUES ('e1', 'eur', 100000, 'EUR', ${instant("2026-02-28T07:00:00Z")})""".update.run
       _ <- sql"""INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at)
                  VALUES ('e2', 'eur', 105000, 'EUR', ${instant("2026-03-31T12:00:00Z")})""".update.run
       _ <- rate("2026-01-15", 39000)

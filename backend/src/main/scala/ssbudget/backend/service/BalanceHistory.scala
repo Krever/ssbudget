@@ -10,18 +10,20 @@ import java.time.{Instant, LocalDate, ZoneOffset}
 
 /** The balance of an account at a past instant, also for the time before its first recorded balance.
   *
+  * The instants are period boundaries, and the answer is ALWAYS the balance at the end of the day before the instant's day: the one day rule of all
+  * boundaries (owner's decision, December 2026). A record of the instant's own day is not used, even one taken before the instant: what moves on that
+  * day is of the new period.
+  *
   * A balance is recorded on each sync and on each manual edit, so a record is some days old when nobody opened the app. The answer is thus the last
-  * record at or before the instant, carried FORWARD through the transaction ledger: plus all that the account moved on the days after the record's
-  * day and before the instant's day. A record of the same day or of the day before is the answer as it is.
+  * record of the day before or of an earlier day, carried FORWARD through the transaction ledger: plus all that the account moved on the days after
+  * the record's day, to the day before the instant. A record of the day before is the answer as it is.
   *
   * Before the first record there is nothing measured, and the ledger gives the answer the other way: the first recorded balance, less all that the
   * account moved between the instant and that record ([[BalanceHistory.carriedBack]]). On the recorded periods this gave the bank's own running
   * balance to the cent.
   *
-  * A bank entry has a date and no time. The entries of the instant's own day count as AFTER the instant: the answer from the ledger is the balance at
-  * the end of the day before. These instants are period boundaries, and a period opens when the paycheck arrives; what moves on that day (the rest of
-  * the paycheck, a transfer to savings) is thus of the new period. Where a balance was measured at the moment a period opened, the transfers of that
-  * day did come after it.
+  * A bank entry has a date and no time. The entries of the instant's own day count as AFTER the instant: a period opens when the paycheck arrives,
+  * and what moves on that day (the rest of the paycheck, a transfer to savings) is of the new period.
   *
   * An account with no transactions (a manual one) has no ledger, so its first recorded balance stands for all the time before it.
   */
@@ -36,7 +38,7 @@ final case class BalanceHistory(
     val moves   = ledger.getOrElse(account, Map.empty)
     val lastDay = PeriodWindow.lastLedgerDayBefore(at)
     history
-      .findLast(!_.recordedAt.isAfter(at))
+      .findLast(record => !BalanceHistory.dayOf(record.recordedAt).isAfter(lastDay))
       .map(record => BalanceHistory.carriedForward(record, moves, lastDay))
       .orElse(BalanceHistory.carriedBack(history, moves, lastDay))
   }
@@ -104,5 +106,5 @@ object BalanceHistory {
       }.toMap
     }
 
-  private def dayOf(instant: Instant): LocalDate = LocalDate.ofInstant(instant, ZoneOffset.UTC)
+  private[service] def dayOf(instant: Instant): LocalDate = LocalDate.ofInstant(instant, ZoneOffset.UTC)
 }
