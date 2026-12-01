@@ -23,6 +23,7 @@ object DoobieMeta {
   given Meta[ClassificationRuleId] = Meta[String].timap(ClassificationRuleId.apply)(_.value)
   given Meta[ImportJobId]          = Meta[String].timap(ImportJobId.apply)(_.value)
   given Meta[TagId]                = Meta[String].timap(TagId.apply)(_.value)
+  given Meta[LoanId]               = Meta[String].timap(LoanId.apply)(_.value)
 
   // Value types
   given Meta[Currency] = Meta[String].timap(Currency.apply)(_.code)

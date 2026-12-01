@@ -25,6 +25,7 @@ final case class Repositories(
     mcpTokens: McpTokenRepository,
     tags: TagRepository,
     settingsHistory: SettingsHistoryRepository,
+    loans: LoanRepository,
 )
 
 object Repositories {
@@ -50,6 +51,7 @@ object Repositories {
       mcpTokens = new McpTokenRepositoryImpl(xa),
       tags = new TagRepositoryImpl(xa),
       settingsHistory = new SettingsHistoryRepositoryImpl(xa),
+      loans = new LoanRepositoryImpl(xa),
     )
   }
 }

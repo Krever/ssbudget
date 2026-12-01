@@ -15,6 +15,7 @@ object TapirSchemas {
   given Schema[BankTransactionId]    = Schema.string.map[BankTransactionId]((s: String) => Some(BankTransactionId(s)))(_.value)
   given Schema[CategoryId]           = Schema.string.map[CategoryId]((s: String) => Some(CategoryId(s)))(_.value)
   given Schema[TagId]                = Schema.string.map[TagId]((s: String) => Some(TagId(s)))(_.value)
+  given Schema[LoanId]               = Schema.string.map[LoanId]((s: String) => Some(LoanId(s)))(_.value)
   given Schema[ClassificationRuleId] = Schema.string.map[ClassificationRuleId]((s: String) => Some(ClassificationRuleId(s)))(_.value)
   given Schema[ImportJobId]          = Schema.string.map[ImportJobId]((s: String) => Some(ImportJobId(s)))(_.value)
 
@@ -79,6 +80,9 @@ object TapirSchemas {
   given Schema[Tag]                        = Schema.derived[Tag]
   given Schema[TagCategoryAmount]          = Schema.derived[TagCategoryAmount]
   given Schema[TagSummary]                 = Schema.derived[TagSummary]
+  given Schema[Loan]                       = Schema.derived[Loan]
+  given Schema[LoanStatement]              = Schema.derived[LoanStatement]
+  given Schema[LoanState]                  = Schema.derived[LoanState]
   given Schema[CreateCategory]             = Schema.derived[CreateCategory]
   given Schema[UpdateCategory]             = Schema.derived[UpdateCategory]
   given Schema[MonthlySpend]               = Schema.derived[MonthlySpend]

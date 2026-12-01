@@ -1,0 +1,85 @@
+package ssbudget.backend.service
+
+import ssbudget.shared.model.{LoanRate, LoanStatement}
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+/** The remaining principal of a loan, from its statements, its rates and its payments.
+  *
+  * Interest accrues on the remaining principal at the rate in force on each day: principal × rate × days / 365 (actual/365). At each payment the
+  * interest since the last payment or statement is paid first (rounded to the cent); the rest of the payment lowers the principal (an overpayment
+  * needs nothing more). A statement is the principal at the END of its day: it holds the payments of that day. Before the first statement the
+  * principal is carried BACK through the payments: before = (after + payment) / (1 + rate × days / 365). There is no figure before the first payment,
+  * and none with no statement. The principal is never below zero.
+  */
+object LoanMath {
+
+  final case class Payment(day: LocalDate, cents: Long)
+
+  final case class Split(repaidCents: Long, interestCents: Long, count: Int)
+
+  /** One step of the timeline: the principal at the end of `day`, after a payment or a statement of that day. */
+  final private case class Step(day: LocalDate, payment: Option[Payment], interestCents: Long, principalCents: Long, estimated: Boolean)
+
+  /** The days of an interval when the first payment has no payment before it. */
+  private val firstInterval = 30
+
+  def principalAt(day: LocalDate, statements: List[LoanStatement], rates: List[LoanRate], payments: List[Payment]): Option[(Long, Boolean)] =
+    timeline(statements, rates, payments)._1.filterNot(_.day.isAfter(day)).lastOption.map(s => (s.principalCents, s.estimated))
+
+  def split(from: LocalDate, to: LocalDate, statements: List[LoanStatement], rates: List[LoanRate], payments: List[Payment]): Split = {
+    val steps = timeline(statements, rates, payments)._2.filter(s => !s.day.isBefore(from) && !s.day.isAfter(to))
+    Split(steps.map(s => s.payment.get.cents - s.interestCents).sum, steps.map(_.interestCents).sum, steps.size)
+  }
+
+  /** The sum of rate / 365 over the days after `from` up to and including `to`, with the rate of each day. */
+  private def factor(from: LocalDate, to: LocalDate, rates: List[LoanRate]): Double = {
+    val sorted                    = rates.sortBy(_.validFrom.toEpochDay)
+    def rateOn(d: LocalDate): Int = sorted.filterNot(_.validFrom.isAfter(d)).lastOption.orElse(sorted.headOption).fold(0)(_.annualRateBp)
+    Iterator.iterate(from.plusDays(1))(_.plusDays(1)).takeWhile(!_.isAfter(to)).map(d => rateOn(d) / 10000.0 / 365.0).sum
+  }
+
+  /** The principal at the end of each day that has a step, and the steps of all payments (for the split; a payment on the day of the first statement
+    * is in the second list only, because that day's principal is the statement).
+    */
+  private def timeline(statements: List[LoanStatement], rates: List[LoanRate], payments: List[Payment]): (List[Step], List[Step]) =
+    statements.sortBy(_.onDate.toEpochDay) match {
+      case Nil                 => (Nil, Nil)
+      case sorted @ first :: _ =>
+        val pays      = payments.sortBy(_.day.toEpochDay)
+        val previous  = pays.zip(None :: pays.map(Some(_))).toMap // a payment -> the one before it
+        // Before the first statement: back from it, through the payments of its day and of the days before.
+        val back      = pays
+          .filterNot(_.day.isAfter(first.onDate))
+          .reverse
+          .foldLeft((first.principalCents, List.empty[Step])) { case ((after, acc), p) =>
+            val from   = previous.get(p).flatten.fold(p.day.minusDays(firstInterval))(_.day)
+            val before = math.round((after + p.cents) / (1 + factor(from, p.day, rates)))
+            // The step of the day BEFORE this payment's day holds `before`; the payment's own day holds `after`.
+            (before, Step(p.day, Some(p), p.cents - (before - after), after, estimated = true) :: acc)
+          }
+          ._2
+        // A step of each payment day before the statement holds the principal after that payment; the statement's day itself is the statement.
+        val backSteps = back.filter(_.day.isBefore(first.onDate))
+        // From the first statement on: the payments and the statements in the order of their days (a statement after the payments of its day).
+        val events    = (pays.filter(_.day.isAfter(first.onDate)).map(Left(_)) ++ sorted.drop(1).map(Right(_)))
+          .sortBy(e => (e.fold(_.day, _.onDate).toEpochDay, e.isRight))
+        val start     = Step(first.onDate, None, 0L, first.principalCents, estimated = false)
+        val forward   = events
+          .foldLeft(List(start)) { (acc, e) =>
+            val last = acc.head
+            e match {
+              case Right(s) => Step(s.onDate, None, 0L, s.principalCents, estimated = false) :: acc
+              case Left(p)  =>
+                val interest = math.min(math.round(last.principalCents * factor(last.day, p.day, rates)), p.cents)
+                Step(p.day, Some(p), interest, math.max(0L, last.principalCents - (p.cents - interest)), estimated = true) :: acc
+            }
+          }
+          .reverse
+        (backSteps ++ forward, back ++ forward.filter(_.payment.isDefined))
+    }
+
+  /** Days between two days (for tests and readers). */
+  def daysBetween(from: LocalDate, to: LocalDate): Long = ChronoUnit.DAYS.between(from, to)
+}
