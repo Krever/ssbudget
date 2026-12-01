@@ -89,6 +89,33 @@ entries of the period (first day up to, not including, the day it was closed), t
 the movement since the baseline (from the day after the first day, for the free-money terms). New code asks `PeriodWindow`; it does
 not compute a boundary of its own.
 
+The balance at a boundary is ALWAYS the balance at the end of the day before (`BalanceHistory.asOf`, owner's decision, December 2026):
+the last record of that day or of an earlier one, carried forward by the ledger. A record taken on the boundary day, even before the
+boundary, is of the next period. V38 moved the records that a script had written for a manual account at the close instants to the end
+of the day before, so that they stayed the end value of their period.
+
+### The Dashboard of a closed period
+
+A closed period opens from the Periods page ("Dashboard at the end →", `/periods/<id>`) as the Dashboard it was **at the end of its
+last day**, read-only. It is rebuilt when it is opened (`PeriodArchiveService`, `GET /api/periods/{id}/dashboard`), not saved:
+
+- the budget settings of the categories and the roles of the accounts of that time come from the **settings history** (V39); a
+  category or an account made later is not in it. A period that ended before the history started (2026-12-01) uses the oldest known
+  settings, and the page says so;
+- the balances are those at the end of the last day, and the rates those of that day;
+- the transactions are read **as they are now** (owner's decision): a late booking or a later category correction counts;
+- the period's own data as stored: planned saving, overrides, the daily record.
+
+The figures come from the same code as the live Dashboard: `CategorySummaryService.summariesAt` and `PeriodService.baselinesAt` share
+their path with the live variants, and the page is `DashboardView` fed by an `ArchivedDataService`. The archive has no control that
+writes, no inbox and no drill-down. The Periods page reads the roles and transfer links of each period's end from the same history.
+
+**The settings history**: `category_settings_history` (budget type, method, months, fixed amount, payments, transfer account) and
+`account_role_history`. A row is written each time the value changes, in the SAME transaction as the change, by `CategoryRepository` and
+`AccountRepository` (`SettingsHistory`), with the instant from the service's clock. The value at an instant is the latest row at or
+before it; an item with rows but none by then did not exist; an item with no rows at all counts as it is now. Name and colour have no
+history.
+
 ### Category Budgets
 
 The plan is made of **Category Budgets** only: a category is flagged as a budget, and real bank transactions drive what it still
@@ -175,10 +202,10 @@ statistic ran over — with the lookback window shaded, so the window can be pic
 
 `savingsPeriodChange` (current balance − balance at period start, at the rate of now) is reported on the Dashboard as information only;
 it is not part of the free-money calculation. The Periods page shows the same change for each period. Both read the balance at a period boundary
-from `BalanceHistory`: the recorded balance (snapshot) at or before that instant, and, before an account's first record, that first
-record carried back through the bank ledger. A bank entry has a date and no time, so the ledger answer is the balance at the end of the
-day BEFORE the boundary: what moves on the day a period opens is of the new period. A manual account has no ledger, so its first
-record stands for all the time before it.
+from `BalanceHistory`: the balance at the end of the day BEFORE the boundary (see Period boundary): the last record of that day or of an
+earlier one, carried forward by the ledger, and, before an account's first record, that first record carried back through the bank
+ledger. What moves on the day a period opens is of the new period. A manual account has no ledger, so its first record stands for all
+the time before it.
 
 ### Exchange rates
 
@@ -315,6 +342,8 @@ McpToken (table: mcp_tokens):
 - **Migrations run with foreign keys OFF** (`Database.migrateWithDataSource`), because SQLite changes a table by making it again. A
   migration that makes a table again must first drop the reporting views that read it. After each migrate the app makes the views
   again when one is missing (`Database.restoreMissingViews`), so `R__analytics_views.sql` does not have to change with it.
+- **The settings history** (`category_settings_history`, `account_role_history`) is written in the same transaction as the change of a
+  category's budget settings or an account's role. A new write path of those columns must write it too.
 - `MigrationOnDataSpec` runs the migrations on a database with rows. A migration that changes rows adds its rows and checks there.
 - **An instant has one text form**: UTC with milliseconds, 24 characters (`DoobieMeta`, V32). The columns are compared as text, so
   raw SQL that writes an instant must use this form.
