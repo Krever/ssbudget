@@ -58,6 +58,7 @@ object TapirSchemas {
   // DTO types
   given Schema[CreateAccount]         = Schema.derived[CreateAccount]
   given Schema[UpdateAccount]         = Schema.derived[UpdateAccount]
+  given Schema[UpdateLoan]            = Schema.derived[UpdateLoan]
   given Schema[UpdateAccountBalance]  = Schema.derived[UpdateAccountBalance]
   given Schema[AccountPeriodBaseline] = Schema.derived[AccountPeriodBaseline]
   given Schema[IdResponse]            = Schema.derived[IdResponse]

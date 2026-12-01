@@ -4,12 +4,13 @@ import com.raquo.laminar.api.L.*
 import ssbudget.frontend.components.{Badges, Loading}
 import ssbudget.frontend.util.{Formatting, MoneyFormatter}
 import ssbudget.frontend.services.DataService
+import ssbudget.shared.api.UpdateLoan
 import ssbudget.shared.model.*
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
-/** Where accounts are made, renamed, given a type and deleted. Balances are edited on the Dashboard.
+/** Where accounts are made, renamed, given a type and deleted, and where loans are renamed and deleted. Balances are edited on the Dashboard.
   *
   * It is the ledger of the Dashboard's Accounts card, with the same groups in the same order (`accounts-ledger` in `app.css`): one table, a heading
   * row for each account type with the total of the group, and one row for each account. An account shows in the group of its type, so the type has no
@@ -91,6 +92,111 @@ object AccountsPage {
               val text = used.flatMap(c => rates.get(c).map(rate => s"${c.code}→${primary.code} $rate"))
               Option.when(text.nonEmpty)(div(cls := "mt-1", "Rates: " + text.mkString(", ")))
           },
+        ),
+      ),
+      loansCard(),
+    )
+  }
+
+  /** The loans, under the accounts: a row for each with what is still owed, and an edit row (name, payment text, full credit amount) with the delete.
+    * Rates and statements are recorded over MCP. There is no card when there is no loan.
+    */
+  private def loansCard(): Modifier[HtmlElement] = {
+    val editing = Var(Option.empty[LoanId])
+    child.maybe <-- dataService.loans.map(_.nonEmpty).distinct.map { some =>
+      Option.when(some)(
+        div(
+          cls              := "card mt-3",
+          dataAttr("card") := "loans",
+          div(cls := "card-header py-2", span("Loans")),
+          div(
+            cls   := "card-body p-0 table-responsive-md",
+            table(
+              cls := "table table-sm table-hover mb-0 accounts-ledger",
+              thead(tr(th("Loan"), th("Currency"), th(cls := "text-end", "Owed"), th("Payment text"), th())),
+              tbody(children <-- dataService.loans.combineWith(editing.signal).map { case (loans, open) =>
+                loans.map(st => if open.contains(st.loan.id) then loanEditRow(st.loan, editing) else loanRow(st, editing))
+              }),
+            ),
+          ),
+          div(
+            cls   := "card-footer py-2 text-muted small",
+            "A loan is in no sum of accounts. Its payments are the outflows whose text holds the payment text. Rates and statements are " +
+              "recorded by the assistant over MCP (the prompt set_up_from_statement).",
+          ),
+        ),
+      )
+    }
+  }
+
+  private def loanRow(st: LoanState, editing: Var[Option[LoanId]]): HtmlElement =
+    tr(
+      dataAttr("loan") := st.loan.id.value,
+      td(st.loan.name),
+      td(cls := "text-muted small", st.loan.currency.code),
+      td(
+        cls  := "ledger-num",
+        st.principalCents.fold("—")(MoneyFormatter.formatBare),
+        st.leftPercent.map(p => span(cls := "ledger-sub", s"$p% left")),
+      ),
+      td(cls := "text-muted small", st.loan.paymentText),
+      td(
+        cls  := "text-end",
+        button(tpe := "button", cls := "btn btn-link btn-sm p-0", "Edit", onClick --> { _ => editing.set(Some(st.loan.id)) }),
+      ),
+    )
+
+  /** The row of a loan that is open for a change. A wrong payment text finds the wrong payments, so the server refuses one of fewer than 3
+    * characters.
+    */
+  private def loanEditRow(loan: Loan, editing: Var[Option[LoanId]]): HtmlElement = {
+    var nameRef: org.scalajs.dom.html.Input   = null
+    var textRef: org.scalajs.dom.html.Input   = null
+    var amountRef: org.scalajs.dom.html.Input = null
+
+    val save = Loading.actionGroup(
+      "Save",
+      () => {
+        val name   = Option(nameRef).map(_.value.trim).getOrElse("")
+        val text   = Option(textRef).map(_.value.trim).getOrElse("")
+        // The full amount in major units (a comma or a dot); empty keeps what is there.
+        val amount = Option(amountRef).map(_.value.trim.replace(" ", "").replace(",", ".")).filter(_.nonEmpty).flatMap(_.toDoubleOption)
+        if name.isEmpty || text.isEmpty then Future.successful(())
+        else
+          dataService.updateLoan(loan.id, UpdateLoan(name, text, amount.map(a => math.round(a * 100)))).map(_ => editing.set(None))
+      },
+      "btn btn-primary btn-sm",
+    )
+
+    def field(key: String, initial: String, ref: org.scalajs.dom.html.Input => Unit, hint: String): HtmlElement =
+      input(
+        cls               := "form-control form-control-sm",
+        tpe               := "text",
+        dataAttr("field") := key,
+        placeholder       := hint,
+        defaultValue      := initial,
+        onMountCallback(ctx => ref(ctx.thisNode.ref)),
+        save.onEnter,
+      )
+
+    tr(
+      cls                   := "table-warning",
+      dataAttr("loan-edit") := loan.id.value,
+      td(field("name", loan.name, nameRef = _, "Name")),
+      td(cls := "text-muted small", loan.currency.code),
+      td(field("amount", loan.amountCents.fold("")(c => BigDecimal(c, 2).toString), amountRef = _, "Full amount")),
+      td(field("payment-text", loan.paymentText, textRef = _, "Payment text")),
+      td(
+        cls  := "text-end",
+        div(
+          cls := "btn-group btn-group-sm",
+          save.btn,
+          button(tpe := "button", cls := "btn btn-secondary btn-sm", "Cancel", onClick --> { _ => editing.set(None) }),
+          Loading.confirmActionButton(
+            "Del",
+            () => dataService.deleteLoan(loan.id).map(_ => editing.set(None)),
+            hint = "Deletes the loan with its rates and statements",
+          ),
         ),
       ),
     )

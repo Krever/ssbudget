@@ -5,7 +5,7 @@ import com.raquo.airstream.ownership.ManualOwner
 import com.raquo.airstream.state.Val
 import org.scalatest.freespec.AnyFreeSpec
 import org.scalatest.matchers.should.Matchers
-import ssbudget.shared.api.{CategorySummary, TransactionListResponse}
+import ssbudget.shared.api.{CategorySummary, TransactionListResponse, UpdateLoan}
 import ssbudget.shared.model.*
 
 import java.time.{Instant, LocalDate}
@@ -98,6 +98,7 @@ class DataServiceSpec extends AnyFreeSpec with Matchers {
     def setTransactionCategory(txId: BankTransactionId, categoryId: Option[CategoryId]): Future[Unit]   = ???
     def loans: Signal[List[LoanState]]                                                                  = Val(Nil)
     def deleteLoan(id: LoanId): Future[Unit]                                                            = ???
+    def updateLoan(id: LoanId, dto: UpdateLoan): Future[Unit]                                           = ???
   }
 
   private val owner                        = new ManualOwner

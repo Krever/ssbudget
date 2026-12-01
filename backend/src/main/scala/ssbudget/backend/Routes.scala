@@ -138,6 +138,9 @@ object Routes {
       // Loans
       read(Endpoints.loans.list)(_ => loans.live),
       route(Endpoints.loans.delete)(loans.delete),
+      route(Endpoints.loans.update) { case (id, dto) =>
+        loans.update(id, Some(dto.name), Some(dto.paymentText), None, amountCents = dto.amountCents)
+      },
       // Tags
       read(Endpoints.tags.list)(_ => tags.summaries),
       route(Endpoints.tags.create)(req => tags.create(req.name)),

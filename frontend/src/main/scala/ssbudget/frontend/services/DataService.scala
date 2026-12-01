@@ -1,7 +1,7 @@
 package ssbudget.frontend.services
 
 import com.raquo.laminar.api.L.*
-import ssbudget.shared.api.{CategorySummary, PeriodSummary, TransactionListResponse}
+import ssbudget.shared.api.{CategorySummary, PeriodSummary, TransactionListResponse, UpdateLoan}
 import ssbudget.shared.model.*
 
 import java.time.{LocalDate, ZoneOffset}
@@ -120,6 +120,9 @@ trait DataService {
   /** The open loans and what is still owed (not an account: in no sum of accounts). */
   def loans: Signal[List[LoanState]]
   def deleteLoan(id: LoanId): Future[Unit]
+
+  /** Changes a loan's name, payment text and full credit amount; the loans are read again (a new payment text finds other payments). */
+  def updateLoan(id: LoanId, dto: UpdateLoan): Future[Unit]
 
   def bankAccountBalance: Signal[Money] // only bank accounts, not savings
   def totalBalance: Signal[Money]       // all accounts including savings (AccountsPage bank-accounts card total)

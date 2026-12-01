@@ -48,7 +48,9 @@ table holds what the period did: saved, market result, net worth.
 **Accounts page** - the same ledger, for the management of accounts: one table in a narrow centred column, a heading row for each
 account type that has an account (the spending group always), each with its "+ Add", and one row for each account. The add row has
 a Type field, so a type with no heading can still get its first account. An account shows in the group of its type, and the type is a field
-of its edit row. Every account can be edited (name, type); a field that the server is sure to refuse is locked with its reason.
+of its edit row. Every account can be edited (name, type); a field that the server is sure to refuse is locked with its reason. Under it, a
+Loans card (when there is a loan): a row for each with what is still owed, and an edit row for its name, payment text and full credit
+amount, with the delete. Rates and statements are recorded over MCP.
 
 **Charts** - every chart is a `ChartKit.chart` (frontend components), so they are all drawn and read in one way: a plot at the real
 pixel width of its container, one labelled scale, a pointer readout that snaps to the nearest position (arrow keys do the same), a
@@ -235,7 +237,9 @@ decision: the properties that the loans paid for are not tracked either). Its in
 - A loan in another currency shows in the primary currency at the rate of the day, with its own amount under it; its currency is a currency
   in use (`DataHealth.currenciesInUse`), so its rates are fetched
 - A closed loan stays in the windows that began before it was closed: a period keeps its loans when one is paid off later
-- Set up over MCP from a statement (the prompt `set_up_from_statement`); in the app a loan can only be deleted
+- On the Dashboard the loans are a card of their own under the Accounts card (total owed in its header, details on a click, nothing to edit).
+  Set up over MCP from a statement (the prompt `set_up_from_statement`); on the Accounts page a loan can be renamed, given another payment
+  text or full amount, and deleted
 
 `savingsPeriodChange` (current balance − balance at period start, at the rate of now) is reported on the Dashboard as information only;
 it is not part of the free-money calculation. The Periods page shows the same change for each period. Both read the balance at a period boundary

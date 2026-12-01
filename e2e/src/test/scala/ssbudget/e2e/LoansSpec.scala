@@ -16,7 +16,7 @@ class LoansSpec extends E2ESpec {
 
   private def summary = driver.findElement(By.cssSelector(".ledger-summary"))
 
-  "A loan" should "show what is still owed, outside net worth, with its details on unfold, and go when deleted" in {
+  "A loan" should "show what is still owed, outside net worth, with its details on unfold, and be changed and deleted on the Accounts page" in {
     ensurePeriodExists()
     openDashboard()
     val netWorthBefore = summary.getText
@@ -46,10 +46,31 @@ class LoansSpec extends E2ESpec {
     textShouldAppear(details, "1,000.00")
     textShouldAppear(details, "6.00%")
 
-    click(details, "Delete loan")
-    click(loans.findElement(By.cssSelector("[data-loan-details='e2e-loan']")), "Delete")
-    // With no loan left, the card goes.
-    eventually(withoutImplicitWait(driver.findElements(By.cssSelector("[data-loan='e2e-loan']")).size) shouldBe 0)
-    withoutImplicitWait(driver.findElements(By.xpath("//span[text()='Loans']")).size) shouldBe 0
+// The Dashboard only shows a loan: it is changed and deleted on the Accounts page.
+    withoutImplicitWait(details.findElements(By.xpath(".//button")).size) shouldBe 0
+
+    driver.get(s"$baseUrl/accounts")
+    waitForPage("Accounts")
+    val card   = driver.findElement(By.cssSelector("[data-card='loans']"))
+    textShouldAppear(card, "99,328.77")
+    click(card.findElement(By.cssSelector("[data-loan='e2e-loan']")), "Edit")
+    val edit   = card.findElement(By.cssSelector("[data-loan-edit='e2e-loan']"))
+    val name   = edit.findElement(By.cssSelector("[data-field='name']"))
+    name.clear()
+    name.sendKeys("E2E Home Loan")
+    val amount = edit.findElement(By.cssSelector("[data-field='amount']"))
+    amount.clear()
+    amount.sendKeys("200000")
+    click(edit, "Save")
+    textShouldAppear(card, "E2E Home Loan")
+    textShouldAppear(card, "50% left")
+
+    click(card.findElement(By.cssSelector("[data-loan='e2e-loan']")), "Edit")
+    val editAgain = card.findElement(By.cssSelector("[data-loan-edit='e2e-loan']"))
+    click(editAgain, "Del")
+    click(editAgain, "Sure?")
+    // The edit row hides the plain row, so wait for the card itself: with no loan left, it goes.
+    eventually(withoutImplicitWait(driver.findElements(By.cssSelector("[data-card='loans']")).size) shouldBe 0)
+    withoutImplicitWait(driver.findElements(By.cssSelector("[data-loan='e2e-loan'], [data-loan-edit='e2e-loan']")).size) shouldBe 0
   }
 }

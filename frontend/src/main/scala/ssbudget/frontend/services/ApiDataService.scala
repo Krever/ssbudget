@@ -102,6 +102,9 @@ class ApiDataService(client: ApiClient)(implicit ec: ExecutionContext) extends D
   override def deleteLoan(id: LoanId): Future[Unit] =
     client.loans.delete(id).map(_ => loansVar.update(_.filterNot(_.loan.id == id)))
 
+  override def updateLoan(id: LoanId, dto: UpdateLoan): Future[Unit] =
+    client.loans.update(id, dto).flatMap(_ => client.loans.list()).map(loansVar.set)
+
   // Raw signals
   override def accounts: Signal[List[Account]]                     = accountsVar.signal
   override def spendingAccounts: Signal[List[Account]]             = accountsVar.signal.map(_.filter(_.role == AccountRole.Spending))

@@ -1,7 +1,7 @@
 package ssbudget.frontend.services
 
 import com.raquo.laminar.api.L.*
-import ssbudget.shared.api.{CategorySummary, PeriodDashboard, TransactionListResponse}
+import ssbudget.shared.api.{CategorySummary, PeriodDashboard, TransactionListResponse, UpdateLoan}
 import ssbudget.shared.model.*
 
 import java.time.LocalDate
@@ -51,8 +51,9 @@ final class ArchivedDataService(d: PeriodDashboard) extends DataService {
   override def budgetedCategories: Signal[List[CategorySummary]] =
     Val(d.categories.filter(_.category.budgetType.isDefined).sortBy(_.category.name))
 
-  override def loans: Signal[List[LoanState]]       = Val(d.loans)
-  override def deleteLoan(id: LoanId): Future[Unit] = readOnly
+  override def loans: Signal[List[LoanState]]                        = Val(d.loans)
+  override def deleteLoan(id: LoanId): Future[Unit]                  = readOnly
+  override def updateLoan(id: LoanId, dto: UpdateLoan): Future[Unit] = readOnly
 
   override def bankAccountBalance: Signal[Money] = Val(sum(ofRole(AccountRole.Spending)))
   override def totalBalance: Signal[Money]       = Val(sum(d.accounts))

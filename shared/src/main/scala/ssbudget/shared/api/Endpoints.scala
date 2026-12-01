@@ -271,6 +271,9 @@ object Endpoints {
 
     val delete: Secured[LoanId, Unit] =
       secureEndpoint.delete.in("loans" / path[LoanId]("id")).errorOut(ApiError.output)
+
+    val update: Secured[(LoanId, UpdateLoan), Loan] =
+      secureEndpoint.put.in("loans" / path[LoanId]("id")).in(jsonBody[UpdateLoan]).out(jsonBody[Loan]).errorOut(ApiError.output)
   }
 
   object tags {
@@ -711,6 +714,9 @@ object Endpoints {
 
       val delete: Client[LoanId, Unit] =
         baseEndpoint.delete.in("loans" / path[LoanId]("id")).errorOut(ApiError.output)
+
+      val update: Client[(LoanId, UpdateLoan), Loan] =
+        baseEndpoint.put.in("loans" / path[LoanId]("id")).in(jsonBody[UpdateLoan]).out(jsonBody[Loan]).errorOut(ApiError.output)
     }
 
     object tags {

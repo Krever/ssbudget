@@ -310,6 +310,11 @@ class ApiClient(implicit ec: ExecutionContext) {
       val request = interpreter.toRequest(Endpoints.client.loans.delete, Some(baseUri))
       send(request(id)).map(handleResponse)
     }
+
+    def update(id: LoanId, dto: UpdateLoan): Future[Loan] = {
+      val request = interpreter.toRequest(Endpoints.client.loans.update, Some(baseUri))
+      send(request((id, dto))).map(handleResponse)
+    }
   }
 
   object tags {
