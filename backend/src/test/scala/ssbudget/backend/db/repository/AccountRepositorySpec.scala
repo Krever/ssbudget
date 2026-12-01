@@ -44,7 +44,7 @@ class AccountRepositorySpec extends RepositorySpec {
 
     for {
       _     <- repo.create(account)
-      _     <- repo.update(updated)
+      _     <- repo.update(updated, java.time.Instant.EPOCH)
       found <- repo.findById(AccountId("acc-1"))
     } yield found shouldBe Some(updated)
   }

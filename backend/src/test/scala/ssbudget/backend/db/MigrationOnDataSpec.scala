@@ -91,6 +91,8 @@ class MigrationOnDataSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
                           .to[List]
           period     <- sql"SELECT started_at, expected_end FROM periods WHERE id = 'p1'".query[(String, String)].unique
           viewRows   <- sql"SELECT COUNT(*) FROM v_transactions".query[Int].unique
+          seedCats   <- sql"SELECT category_id, valid_from FROM category_settings_history".query[(String, String)].to[List]
+          seedRoles  <- sql"SELECT account_id, valid_from, role FROM account_role_history ORDER BY account_id".query[(String, String, String)].to[List]
           keysOn     <- sql"PRAGMA foreign_keys".query[Int].unique
           violations <- sql"SELECT COUNT(*) FROM pragma_foreign_key_check".query[Int].unique
         } yield {
@@ -117,6 +119,9 @@ class MigrationOnDataSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
           // V33 dropped the reporting views. Flyway did not make them again here: the seed step already ran the views script in its present
           // text, so for Flyway nothing changed. `Database.restoreMissingViews` made them.
           viewRows shouldBe 1
+          // V39: each category and account that existed has its seed row, valid from the epoch.
+          seedCats shouldBe List(("food", "1970-01-01T00:00:00.000Z"))
+          seedRoles shouldBe List(("acc", "1970-01-01T00:00:00.000Z", "spending"), ("man", "1970-01-01T00:00:00.000Z", "investment"))
           keysOn shouldBe 1
           violations shouldBe 0
         }).transact(xa)

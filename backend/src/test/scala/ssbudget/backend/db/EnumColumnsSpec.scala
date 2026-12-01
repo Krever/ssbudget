@@ -25,6 +25,9 @@ class EnumColumnsSpec extends RepositorySpec {
     ("import_jobs", "status", ImportJobStatus.values.map(ImportJobStatus.asString).toSet),
     ("import_jobs", "kind", ImportJobKind.values.map(ImportJobKind.asString).toSet),
     ("daily_budget_snapshots", "source", SnapshotSource.values.map(SnapshotSource.asString).toSet),
+    ("account_role_history", "role", AccountRole.values.map(AccountRole.asString).toSet),
+    ("category_settings_history", "budget_type", CategoryBudgetType.values.map(CategoryBudgetType.asString).toSet),
+    ("category_settings_history", "budget_method", CategoryBudgetMethod.values.map(CategoryBudgetMethod.asString).toSet),
   )
 
   "each column has its two triggers, and their list of values is the list of the enumeration in the code" in {

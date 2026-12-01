@@ -8,6 +8,7 @@ import io.circe.{Decoder, Json, JsonObject}
 import ssbudget.backend.banking.{CategorizationService, RuleChange, RuleImpact, RuleWritten}
 import ssbudget.backend.db.repository.TransactionFilter
 import ssbudget.backend.db.Repositories
+import ssbudget.backend.service.AppClock
 import ssbudget.shared.api.CategoryFilter
 import ssbudget.shared.model.*
 import ssbudget.shared.rules.RuleMatcher
@@ -20,7 +21,7 @@ import java.util.UUID
   *
   * All writes go through [[CategorizationService]], the same code that the web UI calls.
   */
-final class CategorizationTools(repos: Repositories, categorization: CategorizationService) {
+final class CategorizationTools(repos: Repositories, categorization: CategorizationService, clock: AppClock) {
 
   import CategorizationTools.*
 
@@ -266,7 +267,7 @@ final class CategorizationTools(repos: Repositories, categorization: Categorizat
       cats    <- EitherT.liftF(repos.categories.findAll)
       _       <- EitherT.fromEither[IO](cats.find(_.name.equalsIgnoreCase(name)).map(c => s"A category with this name exists: ${c.id.value}").toLeft(()))
       category = Category(CategoryId(UUID.randomUUID().toString), name, None)
-      _       <- EitherT.liftF(repos.categories.create(category))
+      _       <- EitherT.liftF(clock.now.flatMap(now => repos.categories.create(category, now)))
     } yield Json.obj("id" := category.id, "name" := category.name)).value
 }
 

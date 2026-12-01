@@ -10,11 +10,14 @@ import ssbudget.shared.model.*
 import java.time.Instant
 import java.util.UUID
 
+/** The accounts. A write that changes the role of an account also writes its history (`SettingsHistory`), in the same transaction, with the instant
+  * `at`. The default of `at`, the epoch, is for an account that counts as existing from the start (test data).
+  */
 trait AccountRepository {
-  def create(account: Account): IO[Unit]
+  def create(account: Account, at: Instant = Instant.EPOCH): IO[Unit]
   def findById(id: AccountId): IO[Option[Account]]
   def findAll: IO[List[Account]]
-  def update(account: Account): IO[Unit]
+  def update(account: Account, at: Instant): IO[Unit]
   def delete(id: AccountId): IO[Unit]
   def existsWithCurrency(currency: Currency): IO[Boolean]
 
@@ -29,22 +32,22 @@ trait AccountRepository {
     */
   def createWithOpeningBalance(account: Account, at: Instant): IO[Unit]
 
-  /** Deletes the account with its balance history, in ONE transaction. Its transfer categories become ordinary categories. With separate commits, a
-    * failure after the first step left an account with no history.
+  /** Deletes the account with its balance history and its role history, in ONE transaction. Its transfer categories become ordinary categories (their
+    * settings history gets a row at `at`). With separate commits, a failure after the first step left an account with no history.
     */
-  def deleteWithHistory(id: AccountId): IO[Unit]
+  def deleteWithHistory(id: AccountId, at: Instant): IO[Unit]
 }
 
 class AccountRepositoryImpl(xa: Transactor[IO]) extends AccountRepository {
 
   private val columns = fr"id, name, currency, role, balance_cents, balance_source, balance_updated_at"
 
-  override def create(account: Account): IO[Unit] = {
-    sql"""
+  override def create(account: Account, at: Instant): IO[Unit] = {
+    (sql"""
       INSERT INTO accounts (id, name, currency, role, balance_cents, balance_source, balance_updated_at)
       VALUES (${account.id}, ${account.name}, ${account.currency}, ${account.role}, ${account.balanceCents},
               ${account.balanceSource}, ${account.balanceUpdatedAt})
-    """.update.run.transact(xa).void
+    """.update.run *> SettingsHistory.recordAccountRole(account.id, account.role, at)).transact(xa)
   }
 
   override def findById(id: AccountId): IO[Option[Account]] =
@@ -53,16 +56,16 @@ class AccountRepositoryImpl(xa: Transactor[IO]) extends AccountRepository {
   override def findAll: IO[List[Account]] =
     (fr"SELECT" ++ columns ++ fr"FROM accounts ORDER BY name").query[Account].to[List].transact(xa)
 
-  override def update(account: Account): IO[Unit] = {
-    sql"""
+  override def update(account: Account, at: Instant): IO[Unit] = {
+    (sql"""
       UPDATE accounts
       SET name = ${account.name}, currency = ${account.currency}, role = ${account.role}
       WHERE id = ${account.id}
-    """.update.run.transact(xa).void
+    """.update.run *> SettingsHistory.recordAccountRole(account.id, account.role, at)).transact(xa)
   }
 
   override def delete(id: AccountId): IO[Unit] =
-    sql"DELETE FROM accounts WHERE id = $id".update.run.transact(xa).void
+    (SettingsHistory.deleteAccount(id) *> sql"DELETE FROM accounts WHERE id = $id".update.run).transact(xa).void
 
   override def existsWithCurrency(currency: Currency): IO[Boolean] =
     sql"SELECT EXISTS(SELECT 1 FROM accounts WHERE currency = $currency)".query[Boolean].unique.transact(xa)
@@ -92,12 +95,13 @@ class AccountRepositoryImpl(xa: Transactor[IO]) extends AccountRepository {
     """.update.run
     val record = sql"""INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at)
                        VALUES ($snapId, ${account.id}, ${account.balanceCents}, ${account.currency}, $at)""".update.run
-    (create *> record).transact(xa).void
+    (create *> record *> SettingsHistory.recordAccountRole(account.id, account.role, at)).transact(xa).void
   }
 
-  override def deleteWithHistory(id: AccountId): IO[Unit] =
+  override def deleteWithHistory(id: AccountId, at: Instant): IO[Unit] =
     (sql"DELETE FROM balance_snapshots WHERE account_id = $id".update.run *>
-      sql"UPDATE categories SET transfer_account_id = NULL WHERE transfer_account_id = $id".update.run *>
+      CategoryRepositoryImpl.clearTransferAccountC(id, at) *>
+      SettingsHistory.deleteAccount(id) *>
       sql"DELETE FROM accounts WHERE id = $id".update.run).transact(xa).void
 
   override def setBalanceSource(id: AccountId, source: BalanceSource): IO[Unit] =

@@ -20,7 +20,7 @@ class CategoryService(repos: Repositories, summaries: CategorySummaryService, ru
 
   def create(dto: CreateCategory): Result[Category] = {
     val category = Category(CategoryId(UUID.randomUUID().toString), dto.name, dto.color, dto.budgetType)
-    repos.categories.create(category).as(Right(category))
+    clock.now.flatMap(now => repos.categories.create(category, now)).as(Right(category))
   }
 
   def update(id: CategoryId, dto: UpdateCategory): Result[Category] = {
@@ -36,7 +36,7 @@ class CategoryService(repos: Repositories, summaries: CategorySummaryService, ru
                            case None if updated.transferAccount.isDefined       =>
                              IO.pure(Left(ApiError.invalid("The account of this transfer category does not exist")))
                            case _                                               =>
-                             repos.categories.update(updated).as(Right(updated))
+                             clock.now.flatMap(now => repos.categories.update(updated, now)).as(Right(updated))
                          }
                        case None    => IO.pure(Left(ApiError.notFound(s"Category not found: ${id.value}")))
                      }

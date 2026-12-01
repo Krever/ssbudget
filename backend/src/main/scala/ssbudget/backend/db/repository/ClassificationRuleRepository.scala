@@ -7,6 +7,8 @@ import doobie.implicits.*
 import ssbudget.backend.db.DoobieMeta.given
 import ssbudget.shared.model.*
 
+import java.time.Instant
+
 trait ClassificationRuleRepository {
   def create(rule: ClassificationRule): IO[Unit]
   def findAll: IO[List[ClassificationRule]]
@@ -28,7 +30,7 @@ trait ClassificationRuleRepository {
   /** An import, in ONE transaction: with `replace` every rule goes first; then the new categories and the rules are made. `rules` gets the first free
     * priority and gives the rules to store. A failure thus leaves the rules as they were, and not an empty list.
     */
-  def importAll(replace: Boolean, newCategories: List[Category], rules: Int => List[ClassificationRule]): IO[Unit]
+  def importAll(replace: Boolean, newCategories: List[Category], rules: Int => List[ClassificationRule], at: Instant): IO[Unit]
 }
 
 /** What `ClassificationRuleRepository.write` does to one rule. */
@@ -63,11 +65,11 @@ class ClassificationRuleRepositoryImpl(xa: Transactor[IO]) extends Classificatio
     (one *> order.traverse_(setOrder)).transact(xa)
   }
 
-  override def importAll(replace: Boolean, newCategories: List[Category], rules: Int => List[ClassificationRule]): IO[Unit] =
+  override def importAll(replace: Boolean, newCategories: List[Category], rules: Int => List[ClassificationRule], at: Instant): IO[Unit] =
     (for {
       _    <- if replace then sql"DELETE FROM classification_rules".update.run.void else ().pure[ConnectionIO]
       base <- sql"SELECT COALESCE(MAX(priority) + 1, 0) FROM classification_rules".query[Int].unique
-      _    <- newCategories.traverse_(CategoryRepositoryImpl.insert)
+      _    <- newCategories.traverse_(CategoryRepositoryImpl.insert(_, at))
       _    <- rules(base).traverse_(insert)
     } yield ()).transact(xa)
 

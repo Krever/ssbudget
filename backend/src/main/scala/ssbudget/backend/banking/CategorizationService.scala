@@ -163,7 +163,7 @@ class CategorizationService(repos: Repositories, ruleEngine: RuleEngineService, 
                           )
                         }
       // One transaction: a failure leaves the rules and the categories as they were (with `replace`, not an empty rule list).
-      _            <- repos.classificationRules.importAll(req.replace, newCategories, rulesFrom)
+      _            <- repos.classificationRules.importAll(req.replace, newCategories, rulesFrom, now)
       _            <- ruleEngine.applyRules()
     } yield ImportRulesResult(req.bundle.rules.size, newCategories.size)
 

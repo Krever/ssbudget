@@ -24,11 +24,21 @@ class AtomicWritesSpec extends RepositorySpec {
       _          <- repos.classificationRules.create(rule("old", "food", 0))
       // The second rule names a category that does not exist: the database refuses it, after the delete and the first inserts.
       failed     <- repos.classificationRules
-                      .importAll(replace = true, List(Category(CategoryId("new"), "New", None)), _ => List(rule("a", "new", 0), rule("b", "missing", 1)))
+                      .importAll(
+                        replace = true,
+                        List(Category(CategoryId("new"), "New", None)),
+                        _ => List(rule("a", "new", 0), rule("b", "missing", 1)),
+                        java.time.Instant.EPOCH,
+                      )
                       .attempt
       rules      <- ruleIds
       categories <- repos.categories.findAll
-      _          <- repos.classificationRules.importAll(replace = true, List(Category(CategoryId("new"), "New", None)), base => List(rule("a", "new", base)))
+      _          <- repos.classificationRules.importAll(
+                      replace = true,
+                      List(Category(CategoryId("new"), "New", None)),
+                      base => List(rule("a", "new", base)),
+                      java.time.Instant.EPOCH,
+                    )
       after      <- ruleIds
     } yield {
       failed.isLeft shouldBe true
@@ -43,7 +53,12 @@ class AtomicWritesSpec extends RepositorySpec {
     for {
       _     <- repos.categories.create(Category(CategoryId("food"), "Food", None))
       _     <- repos.classificationRules.create(rule("old", "food", 0))
-      _     <- repos.classificationRules.importAll(replace = false, Nil, base => List(rule("a", "food", base), rule("b", "food", base + 1)))
+      _     <- repos.classificationRules.importAll(
+                 replace = false,
+                 Nil,
+                 base => List(rule("a", "food", base), rule("b", "food", base + 1)),
+                 java.time.Instant.EPOCH,
+               )
       rules <- ruleIds
     } yield rules shouldBe List("old", "a", "b")
   }
@@ -95,7 +110,7 @@ class AtomicWritesSpec extends RepositorySpec {
       _       <- repos.accounts.createWithOpeningBalance(account, now)
       history <- repos.balanceSnapshots.findByAccount(account.id)
       stored  <- repos.accounts.findById(account.id)
-      _       <- repos.accounts.deleteWithHistory(account.id)
+      _       <- repos.accounts.deleteWithHistory(account.id, java.time.Instant.EPOCH)
       gone    <- repos.accounts.findById(account.id)
       left    <- sql"SELECT COUNT(*) FROM balance_snapshots".query[Int].unique.transact(xa)
     } yield {

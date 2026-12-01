@@ -18,7 +18,7 @@ object McpGuide {
     val details = new TransactionDetails(repos)
     val tagging = new TaggingTools(repos, new TagService(repos, details, clock), details)
     new McpServer(
-      new CategorizationTools(repos, categorization).all ++ tagging.all,
+      new CategorizationTools(repos, categorization, clock).all ++ tagging.all,
       List(CategorizationGuide.prompt, TaggingGuide.prompt),
       instructions,
     )

@@ -24,6 +24,7 @@ final case class Repositories(
     dailyBudgetSnapshots: DailyBudgetSnapshotRepository,
     mcpTokens: McpTokenRepository,
     tags: TagRepository,
+    settingsHistory: SettingsHistoryRepository,
 )
 
 object Repositories {
@@ -48,6 +49,7 @@ object Repositories {
       dailyBudgetSnapshots = new DailyBudgetSnapshotRepositoryImpl(xa),
       mcpTokens = new McpTokenRepositoryImpl(xa),
       tags = new TagRepositoryImpl(xa),
+      settingsHistory = new SettingsHistoryRepositoryImpl(xa),
     )
   }
 }

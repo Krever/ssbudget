@@ -37,8 +37,10 @@ class AccountService(repos: Repositories, clock: AppClock = AppClock.system) {
                          } else {
                            val updated = existing.copy(name = dto.name, currency = dto.currency, role = role)
                            // Only an investment account has transfer categories.
-                           val unlink  = IO.whenA(role != AccountRole.Investment)(repos.categories.clearTransferAccount(id))
-                           val save    = (repos.accounts.update(updated) *> unlink).as(Right(updated))
+                           val save    = clock.now.flatMap { now =>
+                             val unlink = IO.whenA(role != AccountRole.Investment)(repos.categories.clearTransferAccount(id, now))
+                             (repos.accounts.update(updated, now) *> unlink).as(Right(updated))
+                           }
                            if dto.currency == existing.currency then save
                            else {
                              // The recorded balances and the bank entries of the account are amounts in its currency. A new currency would
@@ -86,7 +88,7 @@ class AccountService(repos: Repositories, clock: AppClock = AppClock.system) {
                   case Some(a) if !a.isManual =>
                     IO.pure(Left(ApiError.invalid("This account's balance is driven by a bank link or card group; unlink it first, then delete.")))
                   case _                      =>
-                    repos.accounts.deleteWithHistory(id).as(Right(()))
+                    clock.now.flatMap(now => repos.accounts.deleteWithHistory(id, now)).as(Right(()))
                 }
     } yield result
   }
