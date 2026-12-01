@@ -191,7 +191,7 @@ class TaggingToolsSpec extends RepositorySpec {
       prompt <- send(app, rpc("prompts/get", Json.obj("name" := "tag_transactions")))
     } yield {
       val names        = json.hcursor.downField("result").downField("prompts").as[List[JsonObject]].toOption.get.flatMap(_("name")).flatMap(_.asString)
-      names.toSet shouldBe Set("categorize_transactions", "tag_transactions")
+      names.toSet shouldBe Set("categorize_transactions", "tag_transactions", "set_up_from_statement")
       val instructions = init.hcursor.downField("result").get[String]("instructions").toOption.get
       instructions should include("categorize_transactions")
       instructions should include("tag_transactions")

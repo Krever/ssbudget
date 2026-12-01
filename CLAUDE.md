@@ -375,18 +375,21 @@ deploy needs no analytics config.
 
 ## MCP server
 
-`POST /mcp` lets an assistant categorize transactions and put tags on them with the user (`backend/mcp`). See `docs/mcp.md`.
+`POST /mcp` lets an assistant categorize transactions, put tags on them, and set up loans and estimated investments with the user
+(`backend/mcp`). See `docs/mcp.md`.
 
 - Its own credentials: access tokens that the server makes (`McpTokenService`). The user makes and revokes them in Settings → MCP access, which
   also gives the `claude mcp add` command. A token is shown one time; the `mcp_tokens` table holds only its SHA-256 digest. Making a
   token needs an `IdentityProof` (password or passkey), not only the session, because the token does not expire.
 - The session cookie does not open `/mcp`, a token does not open `/api`, and test mode has no effect on either rule. Requests with an
   `Origin` header are refused. With no tokens, no request passes.
-- The tool lists in `CategorizationTools` and `TaggingTools` (put together in `McpGuide`) are the FULL power of a token: read ANY
-  transaction (no limit on the dates), categories, rules and tags; write categories, rules and tags (make, rename, put on, take off; a
-  tag is deleted only in the app). The owner decided the tag part on 2026-11-30. Do not add a tool that reads or writes something else
-  without a decision on the security model.
-- The procedures (batch → proposal → user confirms → apply → repeat) are the MCP prompts in `CategorizationGuide` and `TaggingGuide`.
+- The tool lists in `CategorizationTools`, `TaggingTools` and `LoansTools` (put together in `McpGuide`) are the FULL power of a token:
+  read ANY transaction (no limit on the dates), categories, rules, tags and loans; write categories, rules and tags (make, rename, put on,
+  take off; a tag is deleted only in the app); make and change loans, their rates and statements; make manual investment accounts, mark
+  them estimated, record their statements, and link a category to an investment account. Nothing deletes a loan or an account or sets a
+  bank-fed balance. The owner decided the tag part on 2026-11-30 and the loans and investments part on 2026-12-01. Do not add a tool that
+  reads or writes something else without a decision on the security model.
+- The procedures (proposal → user confirms → apply) are the MCP prompts in `CategorizationGuide`, `TaggingGuide` and `LoansGuide`.
   Tools and prompt change together.
 - `CategorizationService` holds the manual-category write and the rule create / update / delete, and their preview. One `RuleChange`
   value describes a rule change for both `previewChange` and `applyChange`, so a preview shows what the write does. The REST routes

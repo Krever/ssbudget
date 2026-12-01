@@ -290,7 +290,7 @@ class McpRoutesSpec extends RepositorySpec {
       } yield json.hcursor.downField("error").get[Int]("code") shouldBe Right(McpServer.MethodNotFound)
     }
 
-    "the token gives the categorization and tagging tools and no others" in {
+    "the token gives the categorization, tagging, loan and investment tools and no others" in {
       for {
         (_, app) <- fixtures
         json     <- app.run(post(rpc("tools/list"), bearer())).flatMap(_.as[Json])
@@ -312,6 +312,16 @@ class McpRoutesSpec extends RepositorySpec {
           "rename_tag",
           "tag_transactions",
           "untag_transactions",
+          "list_loans",
+          "preview_loan_payments",
+          "create_loan",
+          "update_loan",
+          "set_loan_rate",
+          "add_loan_statement",
+          "create_investment_account",
+          "set_investment_estimated",
+          "add_investment_statement",
+          "link_transfer_category",
         )
         val readOnly = tools.filter(_("annotations").flatMap(_.hcursor.get[Boolean]("readOnlyHint").toOption).contains(true))
         readOnly.flatMap(_("name")).flatMap(_.asString).toSet shouldBe Set(
@@ -321,6 +331,8 @@ class McpRoutesSpec extends RepositorySpec {
           "preview_rule",
           "find_transactions",
           "list_tags",
+          "list_loans",
+          "preview_loan_payments",
         )
       }
     }
