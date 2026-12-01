@@ -106,6 +106,13 @@ object Endpoints {
         .in("periods" / "free-money-history")
         .out(jsonBody[FreeMoneyHistory])
         .errorOut(ApiError.output)
+
+    /** The Dashboard of a closed period, as of the end of its last day. */
+    val dashboard: Secured[PeriodId, PeriodDashboard] =
+      secureEndpoint.get
+        .in("periods" / path[PeriodId]("id") / "dashboard")
+        .out(jsonBody[PeriodDashboard])
+        .errorOut(ApiError.output)
   }
 
   object banking {
@@ -538,6 +545,9 @@ object Endpoints {
 
       val freeMoneyHistory: Client[Unit, FreeMoneyHistory] =
         baseEndpoint.get.in("periods" / "free-money-history").out(jsonBody[FreeMoneyHistory]).errorOut(ApiError.output)
+
+      val dashboard: Client[PeriodId, PeriodDashboard] =
+        baseEndpoint.get.in("periods" / path[PeriodId]("id") / "dashboard").out(jsonBody[PeriodDashboard]).errorOut(ApiError.output)
     }
 
     object banking {

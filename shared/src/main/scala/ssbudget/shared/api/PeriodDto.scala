@@ -3,7 +3,7 @@ package ssbudget.shared.api
 import io.circe.Codec
 import ssbudget.shared.model.*
 
-import java.time.LocalDate
+import java.time.{Instant, LocalDate}
 
 /** One period's retrospective: what actually moved between the paycheck that opened it and the one that closed it. Everything monetary is in
   * [[currency]] (the primary currency). A balance at a boundary is valued at the rate of the day that it is of, and an entry of the ledger at the
@@ -78,6 +78,34 @@ final case class SetPeriodExpectedEndRequest(expectedEnd: LocalDate) derives Cod
   *   recorded with, and a breakdown by today's budgets would not add up to them.
   */
 final case class FreeMoneyHistory(snapshots: List[DailyBudgetSnapshot], causes: List[DayCauses]) derives Codec.AsObject
+
+/** What the Dashboard needs to show a CLOSED period as it was at the end of its last day, in the shapes the live Dashboard reads.
+  *
+  * @param lastDay
+  *   the period's last day: the "today" of that Dashboard
+  * @param rates
+  *   currency code -> the rate to the primary currency on `lastDay`
+  * @param accounts
+  *   the accounts that existed then, with their roles then and their balances at the end of `lastDay` (names as now)
+  * @param categories
+  *   the budget lines, with the settings of that time
+  * @param freeMoney
+  *   the daily record of the period
+  * @param settingsKnown
+  *   false when the period ended before the settings history started: the oldest known settings stand for those of the time
+  */
+final case class PeriodDashboard(
+    period: Period,
+    lastDay: LocalDate,
+    primary: Currency,
+    rates: Map[String, Double],
+    accounts: List[Account],
+    baselines: List[AccountPeriodBaseline],
+    categories: List[CategorySummary],
+    freeMoney: FreeMoneyHistory,
+    settingsKnown: Boolean,
+    historyStartedAt: Instant,
+) derives Codec.AsObject
 
 /** The amount to move to savings in a period, in the primary currency. Zero removes the plan. */
 final case class SetPeriodPlannedSavingRequest(plannedSavingCents: Long) derives Codec.AsObject

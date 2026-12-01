@@ -103,6 +103,7 @@ object TapirSchemas {
   given Schema[LineCause]                     = Schema.derived[LineCause]
   given Schema[DayCauses]                     = Schema.derived[DayCauses]
   given Schema[FreeMoneyHistory]              = Schema.derived[FreeMoneyHistory]
+  given Schema[PeriodDashboard]               = Schema.derived[PeriodDashboard]
   given Schema[SetPeriodExpectedEndRequest]   = Schema.derived[SetPeriodExpectedEndRequest]
   given Schema[SetPeriodPlannedSavingRequest] = Schema.derived[SetPeriodPlannedSavingRequest]
 

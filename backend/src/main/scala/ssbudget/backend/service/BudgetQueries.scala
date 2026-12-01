@@ -7,6 +7,8 @@ import ssbudget.backend.db.repository.CategoryAmount
 import ssbudget.shared.api.CategorySummary
 import ssbudget.shared.model.*
 
+import java.time.{Instant, LocalDate}
+
 /** Period boundaries and currency conversion — primitives that every figure the app reports is built on.
   *
   * They sit here rather than in the route file because three callers now need them: the HTTP handlers, the per-period retrospective, and the daily
@@ -62,28 +64,59 @@ class CategorySummaryService(repos: Repositories, clock: AppClock = AppClock.sys
 
   def summaries: IO[List[CategorySummary]] =
     for {
-      cats        <- repos.categories.findAll
-      periods     <- repos.periods.findAll
-      converter   <- primaryConverter(repos)
-      now         <- clock.today
-      firstOfMonth = now.withDayOfMonth(1)
-      currentMonth = firstOfMonth.atStartOfDay(java.time.ZoneOffset.UTC).toInstant
-      currentOpt   = periods.find(_.endDate.isEmpty)
-      prevOpt      = previousClosedPeriod(periods)
-      periodStart  = currentOpt.map(PeriodWindow.of(_).from).getOrElse(currentMonth)
+      cats      <- repos.categories.findAll
+      periods   <- repos.periods.findAll
+      converter <- primaryConverter(repos)
+      now       <- clock.today
+      result    <- compute(cats, now, periods.find(_.endDate.isEmpty), previousClosedPeriod(periods), upTo = None, converter)
+    } yield result
+
+  /** The same figures for a CLOSED period, as of the end of its last day (the Dashboard of that period): the settings of the categories at that
+    * boundary (a category that did not exist then is left out), "today" = the last day, the spend of the period's window only, its own overrides, the
+    * closed period before it as "previous", and the rates of the last day. Transactions are read as they are now.
+    */
+  def summariesAt(period: Period): IO[List[CategorySummary]] =
+    (PeriodWindow.of(period).until, period.endDate) match {
+      case (Some(boundary), Some(end)) =>
+        for {
+          cats     <- repos.categories.findAll
+          periods  <- repos.periods.findAll
+          timeline <- repos.settingsHistory.timeline
+          rates    <- RateTable.load(repos)
+          lastDay   = PeriodWindow.lastLedgerDayBefore(end)
+          previous  = previousClosedPeriod(periods.filter(_.startDate.isBefore(period.startDate)))
+          converter = (rates.primary, (cents: Long, cur: Currency) => rates.convert(cents, cur, lastDay))
+          result   <- compute(cats.flatMap(timeline.categoryAt(_, boundary)), lastDay, Some(period), previous, Some(boundary), converter)
+        } yield result
+      case _                           => IO.raiseError(new IllegalArgumentException(s"Period ${period.id.value} is not closed"))
+    }
+
+  /** The one path of both: `now` is the day the figures are of, `current` the period whose spend is counted (up to `upTo`, open-ended with None). */
+  private def compute(
+      cats: List[Category],
+      now: LocalDate,
+      currentOpt: Option[Period],
+      prevOpt: Option[Period],
+      upTo: Option[Instant],
+      converter: (Currency, (Long, Currency) => Long),
+  ): IO[List[CategorySummary]] = {
+    val firstOfMonth = now.withDayOfMonth(1)
+    val currentMonth = firstOfMonth.atStartOfDay(java.time.ZoneOffset.UTC).toInstant
+    val periodStart  = currentOpt.map(PeriodWindow.of(_).from).getOrElse(currentMonth)
+    for {
       // NET spend (inflows subtract). All completed-month spend (current partial month excluded by `< currentMonth`), per (cat, currency, YYYY-MM).
-      histRows    <- repos.bankTransactions.monthlySpendByCategory(java.time.Instant.EPOCH, currentMonth, includeInflows = true)
-      curRows     <- repos.bankTransactions.spendByCategoryBetween(periodStart, None, includeInflows = true)
-      curCounts   <- repos.bankTransactions.paymentCountsByCategoryBetween(periodStart, None)
-      prevRows    <- prevOpt match {
-                       case Some(p) =>
-                         val window     = PeriodWindow.of(p)
-                         val (from, to) = (window.from, window.until)
-                         repos.bankTransactions.spendByCategoryBetween(from, to, includeInflows = true)
-                       case None    => IO.pure(List.empty[CategoryAmount])
-                     }
+      histRows  <- repos.bankTransactions.monthlySpendByCategory(java.time.Instant.EPOCH, currentMonth, includeInflows = true)
+      curRows   <- repos.bankTransactions.spendByCategoryBetween(periodStart, upTo, includeInflows = true)
+      curCounts <- repos.bankTransactions.paymentCountsByCategoryBetween(periodStart, upTo)
+      prevRows  <- prevOpt match {
+                     case Some(p) =>
+                       val window     = PeriodWindow.of(p)
+                       val (from, to) = (window.from, window.until)
+                       repos.bankTransactions.spendByCategoryBetween(from, to, includeInflows = true)
+                     case None    => IO.pure(List.empty[CategoryAmount])
+                   }
       // Manual remaining-amount overrides apply to the current period only.
-      overrides   <- currentOpt.traverse(p => repos.categoryBudgetOverrides.findByPeriod(p.id)).map(_.getOrElse(Map.empty))
+      overrides <- currentOpt.traverse(p => repos.categoryBudgetOverrides.findByPeriod(p.id)).map(_.getOrElse(Map.empty))
     } yield {
       // The month every lookback window ends on: `currentMonth` is the in-progress one, and the history stops just short of it.
       val lastCompleteMonth    = CategoryBudget.lastCompleteMonthIndex(now)
@@ -116,4 +149,5 @@ class CategorySummaryService(repos: Repositories, clock: AppClock = AppClock.sys
         )
       }
     }
+  }
 }

@@ -47,6 +47,7 @@ object Routes {
     val categorySummaries = new CategorySummaryService(repos, clock)
     val budgetSnapshots   = new BudgetSnapshotService(repos, clock)
     val periods           = new PeriodService(repos, clock)
+    val archive           = new PeriodArchiveService(repos, categorySummaries, periods, clock)
     val accounts          = new AccountService(repos, clock)
     val categories        = new CategoryService(repos, categorySummaries, ruleEngine, clock)
     val details           = new TransactionDetails(repos)
@@ -92,6 +93,7 @@ object Routes {
       route(Endpoints.periods.setPlannedSaving)((id, req) => periods.setPlannedSaving(id, req.plannedSavingCents)),
       read(Endpoints.periods.summaries)(limit => periods.summaries(limit)),
       read(Endpoints.periods.freeMoneyHistory)(_ => budgetSnapshots.history),
+      route(Endpoints.periods.dashboard)(archive.dashboard),
       // Savings
       read(Endpoints.savings.periodBaselines)(_ => periods.baselines),
       // Exchange rates (all rates to primary currency)

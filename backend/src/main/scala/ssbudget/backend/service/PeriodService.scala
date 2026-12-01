@@ -69,39 +69,51 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
     for {
       accounts  <- repos.accounts.findAll
       periodOpt <- repos.periods.findCurrent
-      baselines <- periodOpt.toList.flatTraverse { p =>
-                     val held   = accounts.filter(a => AccountRole.held(a.role))
-                     // The balance at the period's start. An account whose first balance was recorded after that start (bank balances are
-                     // recorded on sync, so this is usual for a new link) gets it from the ledger: see [[BalanceHistory]].
-                     val window = PeriodWindow.of(p)
-                     for {
-                       history  <- BalanceHistory.load(repos, held, clock)
-                       today    <- clock.today
-                       rates    <- RateTable.load(repos)
-                       cats     <- repos.categories.findAll
-                       flows    <- repos.bankTransactions.dailyFlowsSince(window.from)
-                       uidIndex <- BalanceHistory.accountUidIndex(repos)
-                     } yield {
-                       val moved = movedInto(flows.filter(f => window.holds(f.day)), transferAccounts(cats), uidIndex, rates)
-                       held.flatMap { acc =>
-                         history
-                           .asOf(acc.id, p.startDate)
-                           .map(b =>
-                             AccountPeriodBaseline(
-                               acc.id,
-                               Money(b, acc.currency),
-                               // The rate of now against the rate of the day that the baseline is of. It does not depend on the live balance.
-                               currencyEffectCents = HeldChange
-                                 .of(b, acc.balanceCents, acc.currency, PeriodWindow.lastLedgerDayBefore(p.startDate), today, rates)
-                                 .currencyEffectCents,
-                               // "Moved" is a figure of investment accounts only.
-                               movedCents = if acc.role == AccountRole.Investment then moved.getOrElse(acc.id, 0L) else 0L,
-                             ),
-                           )
-                       }
-                     }
-                   }
+      cats      <- repos.categories.findAll
+      today     <- clock.today
+      baselines <- periodOpt.toList.flatTraverse(baselinesFor(_, accounts, cats, today))
     } yield baselines
+
+  /** The baselines of a CLOSED period, for its Dashboard as of the end of its last day: `accounts` and `cats` are those of that time (their balances
+    * at the end, their roles and transfer links then), and "today" is the last day.
+    */
+  def baselinesAt(period: Period, accounts: List[Account], cats: List[Category]): IO[List[AccountPeriodBaseline]] =
+    period.endDate match {
+      case Some(end) => baselinesFor(period, accounts, cats, PeriodWindow.lastLedgerDayBefore(end))
+      case None      => IO.raiseError(new IllegalArgumentException(s"Period ${period.id.value} is not closed"))
+    }
+
+  /** The one path of both. `today` is the day of the balances in `accounts` (now, or the last day of a closed period). */
+  private def baselinesFor(p: Period, accounts: List[Account], cats: List[Category], today: LocalDate): IO[List[AccountPeriodBaseline]] = {
+    val held   = accounts.filter(a => AccountRole.held(a.role))
+    // The balance at the period's start. An account whose first balance was recorded after that start (bank balances are recorded on sync, so this
+    // is usual for a new link) gets it from the ledger: see [[BalanceHistory]].
+    val window = PeriodWindow.of(p)
+    for {
+      history  <- BalanceHistory.load(repos, held, clock)
+      rates    <- RateTable.load(repos)
+      flows    <- repos.bankTransactions.dailyFlowsSince(window.from)
+      uidIndex <- BalanceHistory.accountUidIndex(repos)
+    } yield {
+      val moved = movedInto(flows.filter(f => window.holds(f.day)), transferAccounts(cats), uidIndex, rates)
+      held.flatMap { acc =>
+        history
+          .asOf(acc.id, p.startDate)
+          .map(b =>
+            AccountPeriodBaseline(
+              acc.id,
+              Money(b, acc.currency),
+              // The rate of `today` against the rate of the day that the baseline is of. It does not depend on the balance of `today`.
+              currencyEffectCents = HeldChange
+                .of(b, acc.balanceCents, acc.currency, PeriodWindow.lastLedgerDayBefore(p.startDate), today, rates)
+                .currencyEffectCents,
+              // "Moved" is a figure of investment accounts only.
+              movedCents = if acc.role == AccountRole.Investment then moved.getOrElse(acc.id, 0L) else 0L,
+            ),
+          )
+      }
+    }
+  }
 
   /** Per-period retrospective, newest first. See [[PeriodSummary]] for what each figure means and where it comes from. */
   def summaries(limitOpt: Option[Int]): IO[List[PeriodSummary]] =
