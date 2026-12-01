@@ -54,7 +54,7 @@ class BankingServiceSpec extends RepositorySpec {
       link(s"l-$i", "c-1", s"uid-$i", Some(Currency.PLN)).copy(lastBalanceCents = Some(cents), lastBalanceCurrency = Some(Currency.PLN))
     }
     for {
-      _   <- repos.accounts.create(account("acc-1", Currency.PLN))
+      _   <- repos.accounts.create(account("acc-1", Currency.PLN), java.time.Instant.EPOCH)
       grp <- svc.createCardGroup(CreateCardGroup("PKO cards", limitCents, Currency.PLN))
       gid  = grp.toOption.get.id
       _   <- activeConnection(repos, "c-1")
@@ -95,7 +95,7 @@ class BankingServiceSpec extends RepositorySpec {
   "linkAccount marks the target account Bank-driven, and unlinking reverts it to Manual" in {
     val (svc, repos) = service()
     for {
-      _        <- repos.accounts.create(account("acc-1"))
+      _        <- repos.accounts.create(account("acc-1"), java.time.Instant.EPOCH)
       _        <- activeConnection(repos, "c-1")
       _        <- repos.bankConnections.createLink(link("l-1", "c-1", "uid-1"))
       _        <- svc.linkAccount(BankAccountLinkId("l-1"), LinkAccountRequest(BankLinkTarget.Account(AccountId("acc-1"))))
@@ -111,7 +111,7 @@ class BankingServiceSpec extends RepositorySpec {
   "linkAccount rejects a currency mismatch between the bank account and the app account" in {
     val (svc, repos) = service()
     for {
-      _   <- repos.accounts.create(account("acc-1", Currency.PLN))
+      _   <- repos.accounts.create(account("acc-1", Currency.PLN), java.time.Instant.EPOCH)
       _   <- activeConnection(repos, "c-1")
       _   <- repos.bankConnections.createLink(link("l-1", "c-1", "uid-1", currency = Some(Currency.EUR)))
       res <- svc.linkAccount(BankAccountLinkId("l-1"), LinkAccountRequest(BankLinkTarget.Account(AccountId("acc-1"))))
@@ -124,7 +124,7 @@ class BankingServiceSpec extends RepositorySpec {
   "linkAccount rejects an account already linked to another bank account" in {
     val (svc, repos) = service()
     for {
-      _   <- repos.accounts.create(account("acc-1"))
+      _   <- repos.accounts.create(account("acc-1"), java.time.Instant.EPOCH)
       _   <- activeConnection(repos, "c-1")
       _   <- repos.bankConnections.createLink(link("l-1", "c-1", "uid-1"))
       _   <- repos.bankConnections.createLink(link("l-2", "c-1", "uid-2"))
@@ -139,7 +139,7 @@ class BankingServiceSpec extends RepositorySpec {
   "linkAccount rejects linking to an account that mirrors a card group" in {
     val (svc, repos) = service()
     for {
-      _   <- repos.accounts.create(account("acc-1"))
+      _   <- repos.accounts.create(account("acc-1"), java.time.Instant.EPOCH)
       grp <- svc.createCardGroup(CreateCardGroup("G", 100000, Currency.PLN))
       gid  = grp.toOption.get.id
       _   <- svc.linkCardGroup(gid, LinkCardGroupRequest(Some(AccountId("acc-1"))))
@@ -199,7 +199,7 @@ class BankingServiceSpec extends RepositorySpec {
   "linkCardGroup rejects a currency mismatch with the mirror account" in {
     val (svc, repos) = service()
     for {
-      _   <- repos.accounts.create(account("acc-1", Currency.EUR))
+      _   <- repos.accounts.create(account("acc-1", Currency.EUR), java.time.Instant.EPOCH)
       grp <- svc.createCardGroup(CreateCardGroup("G", 100000, Currency.PLN))
       gid  = grp.toOption.get.id
       res <- svc.linkCardGroup(gid, LinkCardGroupRequest(Some(AccountId("acc-1"))))
@@ -212,7 +212,7 @@ class BankingServiceSpec extends RepositorySpec {
   "deleteCardGroup detaches members, reverts the mirror account to Manual, and keeps the account" in {
     val (svc, repos) = service()
     for {
-      _      <- repos.accounts.create(account("acc-1"))
+      _      <- repos.accounts.create(account("acc-1"), java.time.Instant.EPOCH)
       grp    <- svc.createCardGroup(CreateCardGroup("G", 100000, Currency.PLN))
       gid     = grp.toOption.get.id
       _      <- activeConnection(repos, "c-1")
@@ -233,7 +233,7 @@ class BankingServiceSpec extends RepositorySpec {
   "disconnect reverts directly-linked accounts to Manual and removes the connection" in {
     val (svc, repos) = service()
     for {
-      _     <- repos.accounts.create(account("acc-1"))
+      _     <- repos.accounts.create(account("acc-1"), java.time.Instant.EPOCH)
       _     <- activeConnection(repos, "c-1")
       _     <- repos.bankConnections.createLink(link("l-1", "c-1", "uid-1"))
       _     <- svc.linkAccount(BankAccountLinkId("l-1"), LinkAccountRequest(BankLinkTarget.Account(AccountId("acc-1"))))
@@ -266,7 +266,7 @@ class BankingServiceSpec extends RepositorySpec {
     val (svc, repos) = service(Some(fake))
     for {
       // Old, soon-to-be-stale connection: one account (IBAN PL1) linked to acc-1, with a transaction.
-      _     <- repos.accounts.create(account("acc-1"))
+      _     <- repos.accounts.create(account("acc-1"), java.time.Instant.EPOCH)
       _     <- activeConnection(repos, "c-old")
       _     <- repos.bankConnections.createLink(link("l-old", "c-old", "uid-old", iban = Some("PL1")))
       _     <- svc.linkAccount(BankAccountLinkId("l-old"), LinkAccountRequest(BankLinkTarget.Account(AccountId("acc-1"))))
@@ -296,7 +296,7 @@ class BankingServiceSpec extends RepositorySpec {
     )
     val (svc, repos) = service(Some(fake))
     for {
-      _   <- repos.accounts.create(account("acc-1", Currency.PLN))
+      _   <- repos.accounts.create(account("acc-1", Currency.PLN), java.time.Instant.EPOCH)
       _   <- activeConnection(repos, "c-1")
       _   <- repos.bankConnections.createLink(link("l-1", "c-1", "uid-1"))
       _   <- svc.linkAccount(BankAccountLinkId("l-1"), LinkAccountRequest(BankLinkTarget.Account(AccountId("acc-1"))))
@@ -314,7 +314,7 @@ class BankingServiceSpec extends RepositorySpec {
     val fake         = new FakeEnableBankingApi(balances = Map("uid-1" -> EbBalance(500000, "EUR")))
     val (svc, repos) = service(Some(fake))
     for {
-      _   <- repos.accounts.create(account("acc-1", Currency.PLN))
+      _   <- repos.accounts.create(account("acc-1", Currency.PLN), java.time.Instant.EPOCH)
       _   <- activeConnection(repos, "c-1")
       _   <- repos.bankConnections.createLink(link("l-1", "c-1", "uid-1"))
       _   <- svc.linkAccount(BankAccountLinkId("l-1"), LinkAccountRequest(BankLinkTarget.Account(AccountId("acc-1"))))

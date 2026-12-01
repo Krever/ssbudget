@@ -21,7 +21,7 @@ class CardGroupRepositorySpec extends RepositorySpec {
     val repo        = new CardGroupRepositoryImpl(xa)
     val g           = group("g-1", "PKO cards", 1000000, Currency.PLN, Some(AccountId("acc-1")))
     for {
-      _     <- accountRepo.create(spendingAccount("acc-1", "Mirror", Currency.PLN))
+      _     <- accountRepo.create(spendingAccount("acc-1", "Mirror", Currency.PLN), java.time.Instant.EPOCH)
       _     <- repo.create(g)
       found <- repo.findById(CardGroupId("g-1"))
     } yield found shouldBe Some(g)
@@ -42,7 +42,7 @@ class CardGroupRepositorySpec extends RepositorySpec {
     val accountRepo = new AccountRepositoryImpl(xa)
     val repo        = new CardGroupRepositoryImpl(xa)
     for {
-      _        <- accountRepo.create(spendingAccount("acc-1", "Mirror", Currency.PLN))
+      _        <- accountRepo.create(spendingAccount("acc-1", "Mirror", Currency.PLN), java.time.Instant.EPOCH)
       _        <- repo.create(group("g-1", "Linked", 100, Currency.PLN, Some(AccountId("acc-1"))))
       _        <- repo.create(group("g-2", "Unlinked", 100, Currency.PLN, None))
       linked   <- repo.findByAccount(AccountId("acc-1"))
@@ -57,7 +57,7 @@ class CardGroupRepositorySpec extends RepositorySpec {
     val accountRepo = new AccountRepositoryImpl(xa)
     val repo        = new CardGroupRepositoryImpl(xa)
     for {
-      _       <- accountRepo.create(spendingAccount("acc-1", "Mirror", Currency.PLN))
+      _       <- accountRepo.create(spendingAccount("acc-1", "Mirror", Currency.PLN), java.time.Instant.EPOCH)
       _       <- repo.create(group("g-1", "Group", 100, Currency.PLN, None))
       _       <- repo.setAccount(CardGroupId("g-1"), Some(AccountId("acc-1")))
       linked  <- repo.findById(CardGroupId("g-1"))

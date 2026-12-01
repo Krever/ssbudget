@@ -10,7 +10,7 @@ class BalanceSnapshotRepositorySpec extends RepositorySpec {
 
   private def setupAccount(accountRepo: AccountRepository): IO[Unit] = {
     val account = spendingAccount("acc-1", "Main", Currency.PLN)
-    accountRepo.create(account)
+    accountRepo.create(account, java.time.Instant.EPOCH)
   }
 
   "create and findById returns the balance snapshot" in {
@@ -74,9 +74,9 @@ class BalanceSnapshotRepositorySpec extends RepositorySpec {
     def snap(id: String, account: String, cents: Long, at: String) =
       BalanceSnapshot(BalanceSnapshotId(id), AccountId(account), cents, Currency.PLN, Instant.parse(at))
     for {
-      _    <- accountRepo.create(spendingAccount("acc-1", "Main", Currency.PLN))
-      _    <- accountRepo.create(spendingAccount("acc-2", "Old", Currency.PLN))
-      _    <- accountRepo.create(spendingAccount("acc-3", "New", Currency.PLN))
+      _    <- accountRepo.create(spendingAccount("acc-1", "Main", Currency.PLN), java.time.Instant.EPOCH)
+      _    <- accountRepo.create(spendingAccount("acc-2", "Old", Currency.PLN), java.time.Instant.EPOCH)
+      _    <- accountRepo.create(spendingAccount("acc-3", "New", Currency.PLN), java.time.Instant.EPOCH)
       // acc-1: two old records and two new ones. acc-2: only old records. acc-3: only a record after the moment.
       _    <- List(
                 snap("a1", "acc-1", 100, "2026-01-05T10:00:00.000Z"),

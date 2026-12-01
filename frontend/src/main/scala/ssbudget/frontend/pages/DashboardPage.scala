@@ -4,7 +4,7 @@ import com.raquo.laminar.api.L.*
 import org.scalajs.dom
 import ssbudget.frontend.components.{ChartKit, FreeMoneyChart, InlineEdit, Loading, PlanCard, TriageCard}
 import ssbudget.frontend.services.{ApiClient, DataService}
-import ssbudget.frontend.util.{Formatting, MoneyFormatter}
+import ssbudget.frontend.util.{ArchiveText, Formatting, MoneyFormatter}
 import ssbudget.frontend.{Page, Router}
 import ssbudget.shared.model.*
 
@@ -145,14 +145,13 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
 
   /** The strip of the Dashboard of a closed period: which period, that it is as at the end of its last day, and the way back to now. */
   private def archiveStrip(d: ssbudget.shared.api.PeriodDashboard): HtmlElement = {
-    def day(date: LocalDate): String                 = Formatting.formatDate(date.atStartOfDay(ZoneOffset.UTC).toInstant)
     div(
       cls                 := "alert alert-secondary py-2 small mb-3",
       dataAttr("archive") := d.period.id.value,
       div(
         cls := "d-flex flex-wrap justify-content-between gap-2",
         span(
-          s"${Formatting.formatDate(d.period.startDate)} – ${day(d.lastDay)}, closed ${d.period.endDate.fold("")(Formatting.formatDate)}",
+          ArchiveText.periodLine(d.period.startDate, d.lastDay, d.period.endDate.getOrElse(d.period.startDate)),
           " · as at the end of the period",
         ),
         a(cls := "alert-link", Router.linkTo(Page.Dashboard), "← back to now"),

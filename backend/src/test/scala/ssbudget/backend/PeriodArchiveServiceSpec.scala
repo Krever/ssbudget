@@ -63,7 +63,7 @@ class PeriodArchiveServiceSpec extends RepositorySpec {
       _ <- repos.periods.create(oneDay)
       _ <- repos.periods.create(november)
       _ <- repos.periods.create(december)
-      _ <- repos.categories.create(food)
+      _ <- repos.categories.create(food, java.time.Instant.EPOCH)
       // After November: the budget doubles, a new category is made, and a new account.
       _ <- repos.categories.update(food.copy(budget = fixed.copy(fixedCents = Some(200000L))), Instant.parse("2026-12-05T10:00:00Z"))
       _ <- repos.categories.create(
@@ -71,8 +71,8 @@ class PeriodArchiveServiceSpec extends RepositorySpec {
              Instant.parse("2026-12-05T10:00:00Z"),
            )
       _ <- repos.accounts.createWithOpeningBalance(savings.copy(id = AccountId("new"), name = "New"), Instant.parse("2026-12-05T10:00:00Z"))
-      _ <- repos.accounts.create(savings)
-      _ <- repos.accounts.create(eurSaved)
+      _ <- repos.accounts.create(savings, java.time.Instant.EPOCH)
+      _ <- repos.accounts.create(eurSaved, java.time.Instant.EPOCH)
       _ <- repos.balanceSnapshots.create(snapshot("s1", savings, 50000L, "2026-10-31T20:00:00Z"))
       _ <- repos.balanceSnapshots.create(snapshot("s2", savings, 80000L, "2026-11-30T20:00:00Z"))
       // A sync on the morning of the close day: of December.
@@ -175,5 +175,32 @@ class PeriodArchiveServiceSpec extends RepositorySpec {
       held.map(a => pln(a, a.balanceCents)).sum shouldBe row.savingsEndCents.get
       held.map(a => pln(a, a.balanceCents - baselines(a.id))).sum shouldBe row.savingsChangeCents
     }
+  }
+
+  "The chart reads the daily record of the period only" in {
+    def row(day: String, period: Period) =
+      DailyBudgetSnapshot(
+        LocalDate.parse(day),
+        Instant.parse(s"${day}T20:00:00Z"),
+        Some(period.id),
+        Currency.PLN,
+        100000L,
+        0L,
+        0L,
+        0L,
+        0L,
+        0L,
+        0L,
+        0L,
+        0L,
+        0L,
+        Some(1),
+        SnapshotSource.Live,
+      )
+    (for {
+      (repos, s) <- setup()
+      _          <- repos.dailyBudgetSnapshots.recordAll(List(row("2026-11-29", november), row("2026-11-30", november), row("2026-12-02", december)))
+      d          <- dashboard(s, "nov")
+    } yield d.freeMoney.snapshots.map(_.onDate.toString)).asserting(_ shouldBe List("2026-11-29", "2026-11-30"))
   }
 }

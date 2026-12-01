@@ -62,8 +62,8 @@ class McpRoutesSpec extends RepositorySpec {
     for {
       made <- auth.create("test")
       _     = token = made.toOption.get.token
-      _    <- repos.categories.create(Category(CategoryId("groceries"), "Groceries", None))
-      _    <- repos.categories.create(Category(CategoryId("fuel"), "Fuel", None))
+      _    <- repos.categories.create(Category(CategoryId("groceries"), "Groceries", None), java.time.Instant.EPOCH)
+      _    <- repos.categories.create(Category(CategoryId("fuel"), "Fuel", None), java.time.Instant.EPOCH)
       _    <- repos.bankTransactions.insertNew(tx("t1", "Biedronka 12", day = 1))
       _    <- repos.bankTransactions.insertNew(tx("t2", "Biedronka 7", day = 2))
       _    <- repos.bankTransactions.insertNew(tx("t3", "BIEDRONKA  12", day = 3))

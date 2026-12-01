@@ -11,7 +11,7 @@ class AccountRepositorySpec extends RepositorySpec {
     val account = spendingAccount("acc-1", "Main Account", Currency.PLN, 12345)
 
     for {
-      _     <- repo.create(account)
+      _     <- repo.create(account, java.time.Instant.EPOCH)
       found <- repo.findById(AccountId("acc-1"))
     } yield found shouldBe Some(account)
   }
@@ -30,9 +30,9 @@ class AccountRepositorySpec extends RepositorySpec {
     val acc3 = spendingAccount("acc-3", "Beta", Currency.PLN)
 
     for {
-      _   <- repo.create(acc1)
-      _   <- repo.create(acc2)
-      _   <- repo.create(acc3)
+      _   <- repo.create(acc1, java.time.Instant.EPOCH)
+      _   <- repo.create(acc2, java.time.Instant.EPOCH)
+      _   <- repo.create(acc3, java.time.Instant.EPOCH)
       all <- repo.findAll
     } yield all shouldBe List(acc2, acc3, acc1)
   }
@@ -43,7 +43,7 @@ class AccountRepositorySpec extends RepositorySpec {
     val updated = account.copy(name = "New Name", currency = Currency.EUR)
 
     for {
-      _     <- repo.create(account)
+      _     <- repo.create(account, java.time.Instant.EPOCH)
       _     <- repo.update(updated, java.time.Instant.EPOCH)
       found <- repo.findById(AccountId("acc-1"))
     } yield found shouldBe Some(updated)
@@ -56,7 +56,7 @@ class AccountRepositorySpec extends RepositorySpec {
     val at           = Instant.parse("2024-02-01T00:00:00Z")
 
     for {
-      _     <- repo.create(account)
+      _     <- repo.create(account, java.time.Instant.EPOCH)
       _     <- repo.setBalance(AccountId("acc-1"), 777, BalanceSource.Bank, at)
       found <- repo.findById(AccountId("acc-1"))
       snaps <- snapshotRepo.findByAccount(AccountId("acc-1"))
@@ -73,7 +73,7 @@ class AccountRepositorySpec extends RepositorySpec {
     val account = spendingAccount("acc-1", "Main", Currency.PLN, 5000)
 
     for {
-      _     <- repo.create(account)
+      _     <- repo.create(account, java.time.Instant.EPOCH)
       _     <- repo.setBalanceSource(AccountId("acc-1"), BalanceSource.Bank)
       found <- repo.findById(AccountId("acc-1"))
     } yield {
@@ -87,7 +87,7 @@ class AccountRepositorySpec extends RepositorySpec {
     val account = spendingAccount("acc-1", "Test", Currency.PLN)
 
     for {
-      _     <- repo.create(account)
+      _     <- repo.create(account, java.time.Instant.EPOCH)
       _     <- repo.delete(AccountId("acc-1"))
       found <- repo.findById(AccountId("acc-1"))
     } yield found shouldBe None
@@ -96,7 +96,7 @@ class AccountRepositorySpec extends RepositorySpec {
   "existsWithCurrency reflects any account role" in {
     val repo = new AccountRepositoryImpl(xa)
     for {
-      _      <- repo.create(savingsAccount("acc-1", "Fund", Currency.EUR, 0))
+      _      <- repo.create(savingsAccount("acc-1", "Fund", Currency.EUR, 0), java.time.Instant.EPOCH)
       hasEur <- repo.existsWithCurrency(Currency.EUR)
       hasUsd <- repo.existsWithCurrency(Currency.USD)
     } yield {

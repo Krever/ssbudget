@@ -47,7 +47,7 @@ class TagServiceSpec extends RepositorySpec {
     val repos = Repositories.fromTransactor(xa)
     for {
       _ <- repos.exchangeRates.upsertAll(List(ExchangeRate(Currency.EUR, Currency.PLN, 44679, LocalDate.parse("2026-11-27"), now)))
-      _ <- List("food", "fun").traverse_(c => repos.categories.create(Category(CategoryId(c), c, None)))
+      _ <- List("food", "fun").traverse_(c => repos.categories.create(Category(CategoryId(c), c, None), java.time.Instant.EPOCH))
       _ <- txs.toList.traverse_(repos.bankTransactions.insertNew)
     } yield (repos, new TagService(repos, new TransactionDetails(repos), clock))
   }

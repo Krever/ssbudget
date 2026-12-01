@@ -22,7 +22,7 @@ class PeriodArchiveSpec extends E2ESpec {
     repos.periods.create(openP).unsafeRunSync()
     val budget = CategoryBudget(CategoryBudgetMethod.Fixed, None, Some(100000L))
     val food   = Category(CategoryId("archive-food"), "Archive Food E2E", None, Some(CategoryBudgetType.Steady), budget)
-    repos.categories.create(food).unsafeRunSync()
+    repos.categories.create(food, java.time.Instant.EPOCH).unsafeRunSync()
     TransactionSeed.addTransaction("ARCHIVE SHOP", -30000, bookedAt = closed.minus(10, ChronoUnit.DAYS), categoryId = Some(food.id))
     // After the period: the budget doubles. The archive keeps the figure of its time.
     repos.categories.update(food.copy(budget = budget.copy(fixedCents = Some(200000L))), Instant.now()).unsafeRunSync()

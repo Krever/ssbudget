@@ -104,7 +104,7 @@ class BankTransactionRepositorySpec extends RepositorySpec {
     val repo    = new BankTransactionRepositoryImpl(xa)
     val catRepo = new CategoryRepositoryImpl(xa)
     for {
-      _        <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None))
+      _        <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None), java.time.Instant.EPOCH)
       _        <- repo.insertNew(tx("t-1", "uid-1", "r-1"))
       _        <- repo.setCategory(BankTransactionId("t-1"), Some(CategoryId("cat-1")))
       assigned <- repo.findById(BankTransactionId("t-1"))
@@ -155,7 +155,7 @@ class BankTransactionRepositorySpec extends RepositorySpec {
     val repo    = new BankTransactionRepositoryImpl(xa)
     val catRepo = new CategoryRepositoryImpl(xa)
     for {
-      _   <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None))
+      _   <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None), java.time.Instant.EPOCH)
       _   <- repo.insertNew(tx("t-1", "uid-1", "r-1"))
       _   <- repo.insertNew(tx("t-2", "uid-1", "r-2"))
       _   <- repo.applyCategoryUpdates(
@@ -290,7 +290,7 @@ class BankTransactionRepositorySpec extends RepositorySpec {
       lastSyncedAt = None,
     )
     for {
-      _                      <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None))
+      _                      <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None), java.time.Instant.EPOCH)
       _                      <- connRepo.create(BankConnection(BankConnectionId("conn-1"), "PKO", "PL", Some("s"), ConnectionStatus.Active, None, None, importedAt))
       _                      <- connRepo.createLink(ownLink)
       _                      <- repo.insertNew(tx("t-uncat", "uid-1", "r1"))
@@ -348,9 +348,9 @@ class BankTransactionRepositorySpec extends RepositorySpec {
     val from     = Instant.parse("2026-01-01T00:00:00Z")
     val inJan    = Instant.parse("2026-01-10T00:00:00Z")
     for {
-      _     <- accounts.create(broker)
-      _     <- catRepo.create(Category(CategoryId("cat-b"), "Broker moves", None, transferAccount = Some(broker.id)))
-      _     <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None))
+      _     <- accounts.create(broker, java.time.Instant.EPOCH)
+      _     <- catRepo.create(Category(CategoryId("cat-b"), "Broker moves", None, transferAccount = Some(broker.id)), java.time.Instant.EPOCH)
+      _     <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None), java.time.Instant.EPOCH)
       // 500 withdrawn from the broker, 200 deposited to it, and one more withdrawal after the window.
       _     <- repo.insertNew(tx("t1", "uid-1", "r1", amountCents = 50000, bookedAt = inJan, categoryId = Some(CategoryId("cat-b"))))
       _     <- repo.insertNew(tx("t2", "uid-1", "r2", amountCents = -20000, bookedAt = inJan, categoryId = Some(CategoryId("cat-b"))))
@@ -397,7 +397,7 @@ class BankTransactionRepositorySpec extends RepositorySpec {
     val jan     = Instant.parse("2026-01-10T00:00:00Z")
     val feb     = Instant.parse("2026-02-10T00:00:00Z")
     for {
-      _        <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None))
+      _        <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None), java.time.Instant.EPOCH)
       _        <- repo.insertNew(tx("t1", "uid-1", "r1", amountCents = -1000, bookedAt = jan, categoryId = Some(CategoryId("cat-1"))))
       _        <- repo.insertNew(tx("t2", "uid-1", "r2", amountCents = -2000, bookedAt = feb, categoryId = Some(CategoryId("cat-1"))))
       _        <- repo.insertNew(tx("t3", "uid-1", "r3", amountCents = 5000, bookedAt = feb, categoryId = Some(CategoryId("cat-1")))) // inflow
@@ -420,7 +420,7 @@ class BankTransactionRepositorySpec extends RepositorySpec {
     val repo    = new BankTransactionRepositoryImpl(xa)
     val catRepo = new CategoryRepositoryImpl(xa)
     for {
-      _    <- catRepo.create(Category(CategoryId("cat-1"), "Szkoła", None))
+      _    <- catRepo.create(Category(CategoryId("cat-1"), "Szkoła", None), java.time.Instant.EPOCH)
       // April: one payment; May: TWO payments (a slipped bill landed with the regular one); June: one payment.
       _    <- repo.insertNew(
                 tx("a", "uid-1", "ra", amountCents = -1500, bookedAt = Instant.parse("2026-04-10T00:00:00Z"), categoryId = Some(CategoryId("cat-1"))),

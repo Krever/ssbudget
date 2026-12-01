@@ -17,8 +17,8 @@ class ClassificationRuleRepositorySpec extends RepositorySpec {
   private def withCategories = {
     val catRepo = new CategoryRepositoryImpl(xa)
     for {
-      _ <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None))
-      _ <- catRepo.create(Category(CategoryId("cat-2"), "Fuel", None))
+      _ <- catRepo.create(Category(CategoryId("cat-1"), "Groceries", None), java.time.Instant.EPOCH)
+      _ <- catRepo.create(Category(CategoryId("cat-2"), "Fuel", None), java.time.Instant.EPOCH)
     } yield ()
   }
 

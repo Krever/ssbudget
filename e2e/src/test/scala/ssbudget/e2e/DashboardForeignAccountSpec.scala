@@ -28,7 +28,7 @@ class DashboardForeignAccountSpec extends E2ESpec {
       BalanceSource.Manual,
       Some(Instant.now()),
     )
-    repos.accounts.create(account).unsafeRunSync()
+    repos.accounts.create(account, java.time.Instant.EPOCH).unsafeRunSync()
     // 860.76 USD before the period started, 1,151.60 USD now: +290.84 USD in the period.
     repos.balanceSnapshots
       .create(BalanceSnapshot(BalanceSnapshotId(UUID.randomUUID().toString), account.id, 86076L, Currency.USD, Instant.now().minusSeconds(86400)))

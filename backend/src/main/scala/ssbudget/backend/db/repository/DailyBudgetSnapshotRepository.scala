@@ -41,6 +41,9 @@ trait DailyBudgetSnapshotRepository {
   /** Every row, oldest first. */
   def findAll: IO[List[DailyBudgetSnapshot]]
 
+  /** The rows of one period, oldest first: the chart of the Dashboard of a closed period. */
+  def findByPeriod(id: PeriodId): IO[List[DailyBudgetSnapshot]]
+
   /** The days whose row was written before the outside-money terms existed, and so has none. */
   def datesWithoutOutsideTerms: IO[Set[LocalDate]]
 
@@ -96,6 +99,9 @@ class DailyBudgetSnapshotRepositoryImpl(xa: Transactor[IO]) extends DailyBudgetS
 
   override def findAll: IO[List[DailyBudgetSnapshot]] =
     (columns ++ fr"ORDER BY on_date").query[DailyBudgetSnapshot].to[List].transact(xa)
+
+  override def findByPeriod(id: PeriodId): IO[List[DailyBudgetSnapshot]] =
+    (columns ++ fr"WHERE period_id = $id ORDER BY on_date").query[DailyBudgetSnapshot].to[List].transact(xa)
 
   override def datesWithoutOutsideTerms: IO[Set[LocalDate]] =
     sql"SELECT on_date FROM daily_budget_snapshots WHERE from_savings_cents IS NULL".query[LocalDate].to[List].transact(xa).map(_.toSet)

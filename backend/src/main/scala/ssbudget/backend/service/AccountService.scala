@@ -37,10 +37,8 @@ class AccountService(repos: Repositories, clock: AppClock = AppClock.system) {
                          } else {
                            val updated = existing.copy(name = dto.name, currency = dto.currency, role = role)
                            // Only an investment account has transfer categories.
-                           val save    = clock.now.flatMap { now =>
-                             val unlink = IO.whenA(role != AccountRole.Investment)(repos.categories.clearTransferAccount(id, now))
-                             (repos.accounts.update(updated, now) *> unlink).as(Right(updated))
-                           }
+                           // One write: an account that is no longer an investment loses its transfer categories in the same transaction.
+                           val save    = clock.now.flatMap(now => repos.accounts.update(updated, now)).as(Right(updated))
                            if dto.currency == existing.currency then save
                            else {
                              // The recorded balances and the bank entries of the account are amounts in its currency. A new currency would

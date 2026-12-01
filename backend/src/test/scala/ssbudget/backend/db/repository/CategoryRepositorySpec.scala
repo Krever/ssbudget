@@ -11,7 +11,7 @@ class CategoryRepositorySpec extends RepositorySpec {
     val repo = new CategoryRepositoryImpl(xa)
     val c    = category("c-1", "Groceries", Some("#0a0"))
     for {
-      _     <- repo.create(c)
+      _     <- repo.create(c, java.time.Instant.EPOCH)
       found <- repo.findById(CategoryId("c-1"))
     } yield found shouldBe Some(c)
   }
@@ -19,8 +19,8 @@ class CategoryRepositorySpec extends RepositorySpec {
   "findAll returns categories ordered by name" in {
     val repo = new CategoryRepositoryImpl(xa)
     for {
-      _   <- repo.create(category("c-1", "Zebra"))
-      _   <- repo.create(category("c-2", "Alpha"))
+      _   <- repo.create(category("c-1", "Zebra"), java.time.Instant.EPOCH)
+      _   <- repo.create(category("c-2", "Alpha"), java.time.Instant.EPOCH)
       all <- repo.findAll
     } yield all.map(_.name) shouldBe List("Alpha", "Zebra")
   }
@@ -28,7 +28,7 @@ class CategoryRepositorySpec extends RepositorySpec {
   "update changes name and color" in {
     val repo = new CategoryRepositoryImpl(xa)
     for {
-      _     <- repo.create(category("c-1", "Old", None))
+      _     <- repo.create(category("c-1", "Old", None), java.time.Instant.EPOCH)
       _     <- repo.update(category("c-1", "New", Some("#f00")), java.time.Instant.EPOCH)
       found <- repo.findById(CategoryId("c-1"))
     } yield found shouldBe Some(category("c-1", "New", Some("#f00")))
@@ -45,7 +45,7 @@ class CategoryRepositorySpec extends RepositorySpec {
         CategoryBudget(CategoryBudgetMethod.Fixed, Some(6), Some(-250000L)),
       )
     for {
-      _     <- repo.create(c)
+      _     <- repo.create(c, java.time.Instant.EPOCH)
       found <- repo.findById(CategoryId("c-1"))
     } yield found shouldBe Some(c)
   }
@@ -53,7 +53,7 @@ class CategoryRepositorySpec extends RepositorySpec {
   "a category created before V21 reads back as an average over all history" in {
     val repo = new CategoryRepositoryImpl(xa)
     for {
-      _     <- repo.create(category("c-1", "Groceries"))
+      _     <- repo.create(category("c-1", "Groceries"), java.time.Instant.EPOCH)
       found <- repo.findById(CategoryId("c-1"))
     } yield found.map(_.budget) shouldBe Some(CategoryBudget())
   }
@@ -63,7 +63,7 @@ class CategoryRepositorySpec extends RepositorySpec {
     val tuned   = category("c-1", "Groceries").copy(budget = CategoryBudget(CategoryBudgetMethod.Median, Some(3)))
     val cleared = tuned.copy(budget = CategoryBudget())
     for {
-      _     <- repo.create(tuned)
+      _     <- repo.create(tuned, java.time.Instant.EPOCH)
       _     <- repo.update(cleared, java.time.Instant.EPOCH)
       found <- repo.findById(CategoryId("c-1"))
     } yield found shouldBe Some(cleared)
@@ -74,7 +74,7 @@ class CategoryRepositorySpec extends RepositorySpec {
     val bill  = category("c-1", "Kindergarten").copy(budgetType = Some(CategoryBudgetType.Bill), billPayments = 2)
     val tuned = bill.copy(billPayments = 3)
     for {
-      _       <- repo.create(bill)
+      _       <- repo.create(bill, java.time.Instant.EPOCH)
       created <- repo.findById(CategoryId("c-1"))
       _       <- repo.update(tuned, java.time.Instant.EPOCH)
       updated <- repo.findById(CategoryId("c-1"))
@@ -90,11 +90,12 @@ class CategoryRepositorySpec extends RepositorySpec {
     val broker   = savingsAccount("inv-1", "Broker", Currency.EUR, 0).copy(role = AccountRole.Investment)
     val linked   = category("c-1", "From broker").copy(transferAccount = Some(broker.id))
     for {
-      _       <- accounts.create(broker)
-      _       <- repo.create(linked)
-      _       <- repo.create(category("c-2", "Groceries"))
+      _       <- accounts.create(broker, java.time.Instant.EPOCH)
+      _       <- repo.create(linked, java.time.Instant.EPOCH)
+      _       <- repo.create(category("c-2", "Groceries"), java.time.Instant.EPOCH)
       created <- repo.findById(CategoryId("c-1"))
-      _       <- repo.clearTransferAccount(broker.id, java.time.Instant.EPOCH)
+      // The account stops being an investment: its transfer categories become ordinary in the same write.
+      _       <- accounts.update(broker.copy(role = AccountRole.Savings), java.time.Instant.EPOCH)
       cleared <- repo.findAll
     } yield {
       created shouldBe Some(linked)
@@ -105,7 +106,7 @@ class CategoryRepositorySpec extends RepositorySpec {
   "delete removes the category" in {
     val repo = new CategoryRepositoryImpl(xa)
     for {
-      _     <- repo.create(category("c-1", "Temp"))
+      _     <- repo.create(category("c-1", "Temp"), java.time.Instant.EPOCH)
       _     <- repo.delete(CategoryId("c-1"))
       found <- repo.findById(CategoryId("c-1"))
     } yield found shouldBe None

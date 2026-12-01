@@ -59,12 +59,6 @@ final case class SettingsTimeline(
   */
 trait SettingsHistoryRepository {
 
-  /** The settings of each category at `at`. A category with no row at or before `at` did not exist then, and is not in the map. */
-  def categorySettingsAt(at: Instant): IO[Map[CategoryId, CategorySettings]]
-
-  /** The role of each account at `at`. An account with no row at or before `at` did not exist then, and is not in the map. */
-  def accountRolesAt(at: Instant): IO[Map[AccountId, AccountRole]]
-
   /** When the history started (the migration). Before it, the oldest settings known stand for the settings of the time. */
   def startedAt: IO[Instant]
 
@@ -76,27 +70,6 @@ trait SettingsHistoryRepository {
 }
 
 class SettingsHistoryRepositoryImpl(xa: Transactor[IO]) extends SettingsHistoryRepository {
-
-  override def categorySettingsAt(at: Instant): IO[Map[CategoryId, CategorySettings]] =
-    sql"""SELECT h.category_id, h.budget_type, h.budget_method, h.budget_lookback_months, h.budget_fixed_cents, h.bill_payments,
-                 h.transfer_account_id
-          FROM category_settings_history h
-          WHERE h.valid_from = (SELECT MAX(valid_from) FROM category_settings_history WHERE category_id = h.category_id AND valid_from <= $at)"""
-      .query[(CategoryId, Option[CategoryBudgetType], CategoryBudgetMethod, Option[Int], Option[Long], Int, Option[AccountId])]
-      .map { case (id, budgetType, method, lookback, fixed, payments, transfer) =>
-        id -> CategorySettings(budgetType, CategoryBudget(method, lookback, fixed), payments, transfer)
-      }
-      .to[List]
-      .transact(xa)
-      .map(_.toMap)
-
-  override def accountRolesAt(at: Instant): IO[Map[AccountId, AccountRole]] =
-    sql"""SELECT h.account_id, h.role FROM account_role_history h
-          WHERE h.valid_from = (SELECT MAX(valid_from) FROM account_role_history WHERE account_id = h.account_id AND valid_from <= $at)"""
-      .query[(AccountId, AccountRole)]
-      .to[List]
-      .transact(xa)
-      .map(_.toMap)
 
   override def timeline: IO[SettingsTimeline] =
     for {

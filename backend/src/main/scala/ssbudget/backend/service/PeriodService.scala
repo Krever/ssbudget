@@ -71,26 +71,34 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
       periodOpt <- repos.periods.findCurrent
       cats      <- repos.categories.findAll
       today     <- clock.today
-      baselines <- periodOpt.toList.flatTraverse(baselinesFor(_, accounts, cats, today))
+      baselines <- periodOpt.toList.flatTraverse(baselinesFor(_, accounts, cats, today, None))
     } yield baselines
 
   /** The baselines of a CLOSED period, for its Dashboard as of the end of its last day: `accounts` and `cats` are those of that time (their balances
     * at the end, their roles and transfer links then), and "today" is the last day.
     */
-  def baselinesAt(period: Period, accounts: List[Account], cats: List[Category]): IO[List[AccountPeriodBaseline]] =
+  def baselinesAt(period: Period, accounts: List[Account], cats: List[Category], history: BalanceHistory): IO[List[AccountPeriodBaseline]] =
     period.endDate match {
-      case Some(end) => baselinesFor(period, accounts, cats, PeriodWindow.lastLedgerDayBefore(end))
+      case Some(end) => baselinesFor(period, accounts, cats, PeriodWindow.lastLedgerDayBefore(end), Some(history))
       case None      => IO.raiseError(new IllegalArgumentException(s"Period ${period.id.value} is not closed"))
     }
 
-  /** The one path of both. `today` is the day of the balances in `accounts` (now, or the last day of a closed period). */
-  private def baselinesFor(p: Period, accounts: List[Account], cats: List[Category], today: LocalDate): IO[List[AccountPeriodBaseline]] = {
+  /** The one path of both. `today` is the day of the balances in `accounts` (now, or the last day of a closed period). `loaded` is a balance history
+    * that the caller has read already (the archive reads it for the balances too).
+    */
+  private def baselinesFor(
+      p: Period,
+      accounts: List[Account],
+      cats: List[Category],
+      today: LocalDate,
+      loaded: Option[BalanceHistory],
+  ): IO[List[AccountPeriodBaseline]] = {
     val held   = accounts.filter(a => AccountRole.held(a.role))
     // The balance at the period's start. An account whose first balance was recorded after that start (bank balances are recorded on sync, so this
     // is usual for a new link) gets it from the ledger: see [[BalanceHistory]].
     val window = PeriodWindow.of(p)
     for {
-      history  <- BalanceHistory.load(repos, held, clock)
+      history  <- loaded.fold(BalanceHistory.load(repos, held, clock))(IO.pure)
       rates    <- RateTable.load(repos)
       flows    <- repos.bankTransactions.dailyFlowsSince(window.from)
       uidIndex <- BalanceHistory.accountUidIndex(repos)

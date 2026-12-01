@@ -83,7 +83,7 @@ object TransactionSeed {
   /** Create a category and return its id. A `budgetType` is what surfaces it as a line of the Dashboard's Plan. */
   def addCategory(name: String, budgetType: Option[CategoryBudgetType] = None): CategoryId = {
     val cat = Category(CategoryId(UUID.randomUUID().toString), name, None, budgetType)
-    repos.categories.create(cat).unsafeRunSync()
+    repos.categories.create(cat, java.time.Instant.EPOCH).unsafeRunSync()
     cat.id
   }
 

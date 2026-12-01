@@ -54,6 +54,11 @@ class MigrationOnDataSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
     "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('m1', 'man', 690000, 'PLN', '2026-02-25T08:54:10Z')",
     "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('m2', 'man', 680000, 'PLN', '2026-02-25T06:00:00Z')",
     "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('m3', 'man', 670000, 'PLN', '2026-02-26T09:00:00Z')",
+    // Thirty seconds before m1: it must keep a time of its own, before m1.
+    "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('m5', 'man', 660000, 'PLN', '2026-02-25T08:53:40Z')",
+    // A boundary in the last second of a day, and a record just before it: the moved time stays a time of that day.
+    "INSERT INTO periods (id, started_at, expected_end, ended_at, planned_saving_cents) VALUES ('pz', '2025-12-31T23:59:59.900Z', '2026-01-25', '2026-01-25T08:00:00Z', 0)",
+    "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('m4', 'man', 650000, 'PLN', '2025-12-31T23:59:59.850Z')",
     "INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at) VALUES ('b1', 'acc', 150000, 'PLN', '2026-02-25T06:00:00Z')",
   )
 
@@ -83,7 +88,9 @@ class MigrationOnDataSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
                           .query[(String, Long, String)]
                           .to[List]
           moved      <-
-            sql"SELECT id, recorded_at FROM balance_snapshots WHERE id IN ('m1', 'm2', 'm3', 'b1') ORDER BY id".query[(String, String)].to[List]
+            sql"SELECT id, recorded_at FROM balance_snapshots WHERE id IN ('m1', 'm2', 'm3', 'm4', 'm5', 'b1') ORDER BY id"
+              .query[(String, String)]
+              .to[List]
           tx         <- sql"""SELECT connection_id, amount_cents, booked_at, imported_at, category_id, raw_json, note
                               FROM bank_transactions""".query[(String, Long, String, String, Option[String], String, Option[String])].to[List]
           rates      <- sql"SELECT from_currency, on_date, rate, fetched_at FROM exchange_rates ORDER BY on_date"
@@ -107,10 +114,12 @@ class MigrationOnDataSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
           // V38: the records of the manual account on the boundary day, at or before the boundary, are of the day before now; the rest stay.
           moved shouldBe List(
             ("b1", "2026-02-25T06:00:00.000Z"),
-            // The end of the day before; 06:00 and 08:54:10 keep their order in the milliseconds (06:00 is 250/1000 of the day).
-            ("m1", "2026-02-24T23:59:59.370Z"),
-            ("m2", "2026-02-24T23:59:59.250Z"),
+            // The last minute of the day before; the time of day keeps its order there (06:00 is a quarter of the day: 23:59:15).
+            ("m1", "2026-02-24T23:59:22.256Z"),
+            ("m2", "2026-02-24T23:59:15.000Z"),
             ("m3", "2026-02-26T09:00:00.000Z"),
+            ("m4", "2025-12-30T23:59:59.999Z"),
+            ("m5", "2026-02-24T23:59:22.236Z"),
           )
           // V33 made two tables again: every value of the rows is as it was, but for the form of the instants.
           tx shouldBe List(("conn", -1234L, "2026-03-02T00:00:00.000Z", "2026-07-10T20:46:09.174Z", Some("food"), """{"a":1}""", Some("a note")))

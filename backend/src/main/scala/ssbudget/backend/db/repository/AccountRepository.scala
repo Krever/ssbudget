@@ -11,12 +11,16 @@ import java.time.Instant
 import java.util.UUID
 
 /** The accounts. A write that changes the role of an account also writes its history (`SettingsHistory`), in the same transaction, with the instant
-  * `at`. The default of `at`, the epoch, is for an account that counts as existing from the start (test data).
+  * `at` (from the clock of the service; `Instant.EPOCH` for an account that counts as existing from the start).
   */
 trait AccountRepository {
-  def create(account: Account, at: Instant = Instant.EPOCH): IO[Unit]
+  def create(account: Account, at: Instant): IO[Unit]
   def findById(id: AccountId): IO[Option[Account]]
   def findAll: IO[List[Account]]
+
+  /** Saves the name, currency and role, in ONE transaction with what follows from the role: an account that is not an investment has no transfer
+    * categories, so those become ordinary categories (with their settings history at `at`).
+    */
   def update(account: Account, at: Instant): IO[Unit]
   def delete(id: AccountId): IO[Unit]
   def existsWithCurrency(currency: Currency): IO[Boolean]
@@ -61,7 +65,9 @@ class AccountRepositoryImpl(xa: Transactor[IO]) extends AccountRepository {
       UPDATE accounts
       SET name = ${account.name}, currency = ${account.currency}, role = ${account.role}
       WHERE id = ${account.id}
-    """.update.run *> SettingsHistory.recordAccountRole(account.id, account.role, at)).transact(xa)
+    """.update.run *> SettingsHistory.recordAccountRole(account.id, account.role, at) *>
+      (if account.role == AccountRole.Investment then ().pure[ConnectionIO] else CategoryRepositoryImpl.clearTransferAccountC(account.id, at)))
+      .transact(xa)
   }
 
   override def delete(id: AccountId): IO[Unit] =

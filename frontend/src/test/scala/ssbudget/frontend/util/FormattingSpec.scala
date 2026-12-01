@@ -33,6 +33,16 @@ class FormattingSpec extends AnyFreeSpec with Matchers {
     MoneyFormatter.convertToPrimary(Money(1000L, pln), pln, Map.empty) shouldBe Money(1000L, pln)
   }
 
+  "a conversion gives the figure of the server: the rate of four decimals, the cents cut as the server cuts them" in {
+    // The page has the rate as a Double and the server as a whole number × 10000; both cut toward zero. A search over 200,000 amounts and seven
+    // rates found no amount where they differ. This pins it: 100.00 EUR at 4.30 is 430.00 PLN.
+    val pln = Currency.PLN
+    MoneyFormatter.convertToPrimary(Money(10000L, Currency.EUR), pln, Map(Currency.EUR -> 4.3)) shouldBe Money(43000L, pln)
+    ssbudget.frontend.services.DataService.sumInPrimary(List(Money(10000L, Currency.EUR)), Map(Currency.EUR -> 4.3), pln) shouldBe Money(43000L, pln)
+    // A negative amount is cut toward zero, as on the server.
+    MoneyFormatter.convertToPrimary(Money(-3843L, Currency.EUR), pln, Map(Currency.EUR -> 4.4679)) shouldBe Money(-17170L, pln)
+  }
+
   "the width of a progress bar is a whole percent" in {
     Formatting.progressWidth(0.456) shouldBe "width: 45%"
   }

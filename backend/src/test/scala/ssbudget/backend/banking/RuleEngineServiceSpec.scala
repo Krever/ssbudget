@@ -48,8 +48,8 @@ class RuleEngineServiceSpec extends RepositorySpec {
   private def fixtures = {
     val repos = Repositories.fromTransactor(xa)
     for {
-      _ <- repos.categories.create(Category(CategoryId("groceries"), "Groceries", None))
-      _ <- repos.categories.create(Category(CategoryId("fuel"), "Fuel", None))
+      _ <- repos.categories.create(Category(CategoryId("groceries"), "Groceries", None), java.time.Instant.EPOCH)
+      _ <- repos.categories.create(Category(CategoryId("fuel"), "Fuel", None), java.time.Instant.EPOCH)
     } yield (repos, new RuleEngineService(repos))
   }
 

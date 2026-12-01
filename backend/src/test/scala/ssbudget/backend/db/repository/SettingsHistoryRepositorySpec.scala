@@ -17,19 +17,27 @@ class SettingsHistoryRepositorySpec extends RepositorySpec {
 
   private def repos = Repositories.fromTransactor(xa)
 
+  /** The settings of a category at `at` by the history alone: None when it has no row by then. */
+  private def settingsAt(id: CategoryId, at: Instant) =
+    repos.settingsHistory.timeline.map(_.categories.get(id).flatMap(_.findLast { case (from, _) => !from.isAfter(at) }).map(_._2))
+
+  /** The role of an account at `at` by the history alone: None when it has no row by then. */
+  private def roleAt(id: AccountId, at: Instant) =
+    repos.settingsHistory.timeline.map(_.roles.get(id).flatMap(_.findLast { case (from, _) => !from.isAfter(at) }).map(_._2))
+
   "The settings of a category" - {
     "a create writes the first row; the value at an instant is the latest row at or before it" in {
       val r = repos
       for {
         _      <- r.categories.create(food, t1)
         _      <- r.categories.update(food.copy(budget = fixed1000.copy(fixedCents = Some(200000L))), t2)
-        before <- r.settingsHistory.categorySettingsAt(t1.minusSeconds(1))
-        first  <- r.settingsHistory.categorySettingsAt(t2.minusSeconds(1))
-        second <- r.settingsHistory.categorySettingsAt(t2)
+        before <- settingsAt(food.id, t1.minusSeconds(1))
+        first  <- settingsAt(food.id, t2.minusSeconds(1))
+        second <- settingsAt(food.id, t2)
       } yield {
-        before.get(food.id) shouldBe None // the category did not exist yet
-        first.get(food.id).flatMap(_.budget.fixedCents) shouldBe Some(100000L)
-        second.get(food.id).flatMap(_.budget.fixedCents) shouldBe Some(200000L)
+        before shouldBe None // the category did not exist yet
+        first.flatMap(_.budget.fixedCents) shouldBe Some(100000L)
+        second.flatMap(_.budget.fixedCents) shouldBe Some(200000L)
       }
     }
 
@@ -42,7 +50,7 @@ class SettingsHistoryRepositorySpec extends RepositorySpec {
       } yield rows shouldBe 1
     }
 
-    "clearTransferAccount writes a row for each category that changed" in {
+    "deleting an investment account writes a row for each of its transfer categories, and none for the others" in {
       val r        = repos
       val broker   = Account(AccountId("inv"), "Broker", Currency.PLN, AccountRole.Investment, 0L, BalanceSource.Manual, None)
       val transfer = Category(CategoryId("brk"), "Broker", None, transferAccount = Some(broker.id))
@@ -50,13 +58,13 @@ class SettingsHistoryRepositorySpec extends RepositorySpec {
         _      <- r.accounts.create(broker, t1)
         _      <- r.categories.create(transfer, t1)
         _      <- r.categories.create(food, t1)
-        _      <- r.categories.clearTransferAccount(broker.id, t2)
-        before <- r.settingsHistory.categorySettingsAt(t1)
-        after  <- r.settingsHistory.categorySettingsAt(t2)
+        _      <- r.accounts.deleteWithHistory(broker.id, t2)
+        before <- settingsAt(transfer.id, t1)
+        after  <- settingsAt(transfer.id, t2)
         foods  <- r.settingsHistory.categoryRowCount(food.id)
       } yield {
-        before.get(transfer.id).flatMap(_.transferAccount) shouldBe Some(broker.id)
-        after.get(transfer.id).flatMap(_.transferAccount) shouldBe None
+        before.flatMap(_.transferAccount) shouldBe Some(broker.id)
+        after.flatMap(_.transferAccount) shouldBe None
         foods shouldBe 1
       }
     }
@@ -67,10 +75,10 @@ class SettingsHistoryRepositorySpec extends RepositorySpec {
         _    <- r.categories.create(food, t1)
         _    <- r.categories.deleteWithDependents(food.id)
         rows <- r.settingsHistory.categoryRowCount(food.id)
-        map  <- r.settingsHistory.categorySettingsAt(t3)
+        now  <- settingsAt(food.id, t3)
       } yield {
         rows shouldBe 0
-        map.get(food.id) shouldBe None
+        now shouldBe None
       }
     }
   }
@@ -83,15 +91,32 @@ class SettingsHistoryRepositorySpec extends RepositorySpec {
         _      <- r.accounts.createWithOpeningBalance(sav, t1)
         _      <- r.accounts.update(sav.copy(name = "Renamed"), t2) // the name only: no row
         _      <- r.accounts.update(sav.copy(role = AccountRole.Spending), t3)
-        before <- r.settingsHistory.accountRolesAt(t1.minusSeconds(1))
-        mid    <- r.settingsHistory.accountRolesAt(t2)
-        after  <- r.settingsHistory.accountRolesAt(t3)
+        before <- roleAt(sav.id, t1.minusSeconds(1))
+        mid    <- roleAt(sav.id, t2)
+        after  <- roleAt(sav.id, t3)
         rows   <- r.settingsHistory.accountRowCount(sav.id)
       } yield {
-        before.get(sav.id) shouldBe None
-        mid.get(sav.id) shouldBe Some(AccountRole.Savings)
-        after.get(sav.id) shouldBe Some(AccountRole.Spending)
+        before shouldBe None
+        mid shouldBe Some(AccountRole.Savings)
+        after shouldBe Some(AccountRole.Spending)
         rows shouldBe 2
+      }
+    }
+
+    "an account that stops being an investment loses its transfer categories in the same write, with their history" in {
+      val r        = repos
+      val broker   = Account(AccountId("inv"), "Broker", Currency.PLN, AccountRole.Investment, 0L, BalanceSource.Manual, None)
+      val transfer = Category(CategoryId("brk"), "Broker", None, transferAccount = Some(broker.id))
+      for {
+        _     <- r.accounts.create(broker, t1)
+        _     <- r.categories.create(transfer, t1)
+        _     <- r.accounts.update(broker.copy(role = AccountRole.Savings), t2)
+        cat   <- r.categories.findById(transfer.id)
+        after <- r.settingsHistory.timeline
+      } yield {
+        cat.flatMap(_.transferAccount) shouldBe None
+        after.categoryAt(transfer, t2).flatMap(_.transferAccount) shouldBe None
+        after.categoryAt(transfer.copy(transferAccount = None), t1).flatMap(_.transferAccount) shouldBe Some(broker.id)
       }
     }
 

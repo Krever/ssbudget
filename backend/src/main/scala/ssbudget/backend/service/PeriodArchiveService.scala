@@ -19,10 +19,9 @@ final class PeriodArchiveService(repos: Repositories, summaries: CategorySummary
 
   def dashboard(id: PeriodId): Result[PeriodDashboard] =
     repos.periods.findById(id).flatMap {
-      case None                                        => IO.pure(Left(ApiError.notFound(s"Period not found: ${id.value}")))
-      case Some(p) if p.endDate.isEmpty                => IO.pure(Left(ApiError.invalid("The open period is the Dashboard itself")))
-      case Some(p) if PeriodWindow.of(p).until.isEmpty => IO.pure(Left(ApiError.invalid("The open period is the Dashboard itself")))
-      case Some(p)                                     => build(p).map(Right(_))
+      case None                         => IO.pure(Left(ApiError.notFound(s"Period not found: ${id.value}")))
+      case Some(p) if p.endDate.isEmpty => IO.pure(Left(ApiError.invalid("The open period is the Dashboard itself")))
+      case Some(p)                      => build(p).map(Right(_))
     }
 
   private def build(p: Period): IO[PeriodDashboard] = {
@@ -35,11 +34,11 @@ final class PeriodArchiveService(repos: Repositories, summaries: CategorySummary
       startedAt   <- repos.settingsHistory.startedAt
       rates       <- RateTable.load(repos)
       history     <- BalanceHistory.load(repos, allAccounts, clock)
-      snapshots   <- repos.dailyBudgetSnapshots.findAll
+      snapshots   <- repos.dailyBudgetSnapshots.findByPeriod(p.id)
       lines       <- summaries.summariesAt(p)
       // The accounts that existed then, with their roles then and their balances at the end of the last day. One with no balance then is left out.
       accounts     = allAccounts.flatMap(timeline.accountAt(_, boundary)).flatMap(a => history.asOf(a.id, boundary).map(b => a.copy(balanceCents = b)))
-      baselines   <- periods.baselinesAt(p, accounts, cats.flatMap(timeline.categoryAt(_, boundary)))
+      baselines   <- periods.baselinesAt(p, accounts, cats.flatMap(timeline.categoryAt(_, boundary)), history)
     } yield PeriodDashboard(
       period = p,
       lastDay = lastDay,
@@ -48,7 +47,7 @@ final class PeriodArchiveService(repos: Repositories, summaries: CategorySummary
       accounts = accounts,
       baselines = baselines,
       categories = lines,
-      freeMoney = FreeMoneyHistory(snapshots.filter(_.periodId.contains(p.id)), Nil),
+      freeMoney = FreeMoneyHistory(snapshots, Nil),
       settingsKnown = !boundary.isBefore(startedAt),
       historyStartedAt = startedAt,
     )

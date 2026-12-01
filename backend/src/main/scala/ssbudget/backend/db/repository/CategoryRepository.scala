@@ -10,17 +10,14 @@ import ssbudget.shared.model.*
 import java.time.Instant
 
 /** The categories. A write that changes the settings of a category also writes its history (`SettingsHistory`), in the same transaction, with the
-  * instant `at`. The default of `at`, the epoch, is for a category that counts as existing from the start (test data).
+  * instant `at` (from the clock of the service; `Instant.EPOCH` for a category that counts as existing from the start).
   */
 trait CategoryRepository {
-  def create(category: Category, at: Instant = Instant.EPOCH): IO[Unit]
+  def create(category: Category, at: Instant): IO[Unit]
   def findAll: IO[List[Category]]
   def findById(id: CategoryId): IO[Option[Category]]
   def update(category: Category, at: Instant): IO[Unit]
   def delete(id: CategoryId): IO[Unit]
-
-  /** Makes ordinary categories of the transfer categories of `account`: for an account that is deleted, or is no longer an investment. */
-  def clearTransferAccount(account: AccountId, at: Instant): IO[Unit]
 
   /** Deletes the category and all that names it, in ONE transaction: its transactions lose the category, its rules and its budget overrides go. With
     * separate commits, a failure in the middle left transactions with no category while the category and its budget were still there.
@@ -58,9 +55,6 @@ class CategoryRepositoryImpl(xa: Transactor[IO]) extends CategoryRepository {
 
   override def delete(id: CategoryId): IO[Unit] =
     (SettingsHistory.deleteCategory(id) *> sql"DELETE FROM categories WHERE id = $id".update.run).transact(xa).void
-
-  override def clearTransferAccount(account: AccountId, at: Instant): IO[Unit] =
-    CategoryRepositoryImpl.clearTransferAccountC(account, at).transact(xa)
 }
 
 object CategoryRepositoryImpl {
@@ -69,7 +63,9 @@ object CategoryRepositoryImpl {
   private[repository] def insert(category: Category, at: Instant): ConnectionIO[Unit] =
     insertRow(category) *> SettingsHistory.recordCategory(category, at)
 
-  /** Makes ordinary categories of the transfer categories of `account`, and writes the history of each one that changed. */
+  /** Makes ordinary categories of the transfer categories of `account`, and writes the history of each one that changed: a step of the account writes
+    * (an account that is deleted, or is no longer an investment).
+    */
   private[repository] def clearTransferAccountC(account: AccountId, at: Instant): ConnectionIO[Unit] =
     for {
       ids <- sql"SELECT id FROM categories WHERE transfer_account_id = $account".query[CategoryId].to[List]

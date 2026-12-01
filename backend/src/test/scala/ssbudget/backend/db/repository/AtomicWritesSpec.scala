@@ -20,7 +20,7 @@ class AtomicWritesSpec extends RepositorySpec {
   "a rule import that fails leaves the rules and the categories as they were, also with `replace`" in {
     val repos = Repositories.fromTransactor(xa)
     for {
-      _          <- repos.categories.create(Category(CategoryId("food"), "Food", None))
+      _          <- repos.categories.create(Category(CategoryId("food"), "Food", None), java.time.Instant.EPOCH)
       _          <- repos.classificationRules.create(rule("old", "food", 0))
       // The second rule names a category that does not exist: the database refuses it, after the delete and the first inserts.
       failed     <- repos.classificationRules
@@ -51,7 +51,7 @@ class AtomicWritesSpec extends RepositorySpec {
   "an import that adds to the rules puts them after the rules that exist" in {
     val repos = Repositories.fromTransactor(xa)
     for {
-      _     <- repos.categories.create(Category(CategoryId("food"), "Food", None))
+      _     <- repos.categories.create(Category(CategoryId("food"), "Food", None), java.time.Instant.EPOCH)
       _     <- repos.classificationRules.create(rule("old", "food", 0))
       _     <- repos.classificationRules.importAll(
                  replace = false,
@@ -66,7 +66,7 @@ class AtomicWritesSpec extends RepositorySpec {
   "a rule change writes the rule and the new order together, or neither" in {
     val repos = Repositories.fromTransactor(xa)
     for {
-      _      <- repos.categories.create(Category(CategoryId("food"), "Food", None))
+      _      <- repos.categories.create(Category(CategoryId("food"), "Food", None), java.time.Instant.EPOCH)
       _      <- repos.classificationRules.create(rule("x", "food", 0))
       _      <- repos.classificationRules.create(rule("y", "food", 1))
       _      <- repos.classificationRules.write(RuleWrite.Create(rule("z", "food", 2)), Some(List("z", "x", "y").map(ClassificationRuleId(_))))
@@ -86,7 +86,7 @@ class AtomicWritesSpec extends RepositorySpec {
   "a category goes with its rules and overrides, and its transactions stay with no category" in {
     val repos = Repositories.fromTransactor(xa)
     for {
-      _     <- repos.categories.create(Category(CategoryId("food"), "Food", None))
+      _     <- repos.categories.create(Category(CategoryId("food"), "Food", None), java.time.Instant.EPOCH)
       _     <- repos.classificationRules.create(rule("r", "food", 0))
       _     <- sql"""INSERT INTO bank_transactions
                          (id, connection_id, eb_account_uid, dedup_key, amount_cents, currency, status, booked_at, raw_json, imported_at,
