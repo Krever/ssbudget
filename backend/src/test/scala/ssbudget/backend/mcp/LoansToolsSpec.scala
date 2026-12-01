@@ -129,7 +129,7 @@ class LoansToolsSpec extends RepositorySpec {
       _            <-
         repos.accounts.create(Account(AccountId("sav"), "Savings", Currency.PLN, AccountRole.Savings, 0L, BalanceSource.Manual, None), Instant.EPOCH)
       (bad, _)     <- call(app, "link_transfer_category", Json.obj("categoryId" := "ikze", "accountId" := "sav"))
-      (ok, _)      <- call(app, "link_transfer_category", Json.obj("categoryId" := "ikze", "accountId" := accountId))
+      (ok, _)      <- call(app, "link_transfer_category", Json.obj("categoryId" := "ikze", "accountId" := accountId, "since" := "2026-01-31"))
       linked       <- repos.categories.findById(CategoryId("ikze"))
       (estErr, _)  <- call(app, "set_investment_estimated", Json.obj("accountId" := accountId, "estimated" := true))
     } yield {

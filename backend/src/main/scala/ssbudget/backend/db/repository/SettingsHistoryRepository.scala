@@ -125,6 +125,40 @@ object SettingsHistory {
         sql"INSERT OR REPLACE INTO account_role_history (account_id, valid_from, role) VALUES ($id, $at, $role)".update.run.void
     }
 
+  /** Makes the transfer link of `category` (as it is now, linked) count from `since`, in the history: the rows from `since` on get the link (and so
+    * lose a budget, as `Category.normalized` says), and a row at `since` holds the settings in force then, with the link (or the settings of now,
+    * when the category did not exist then). It rewrites the past on purpose: the owner sets up an investment whose deposits were made before.
+    */
+  def backdateTransfer(category: Category, since: Instant): ConnectionIO[Unit] = {
+    def linked(s: CategorySettings): CategorySettings =
+      CategorySettings.of(s.applyTo(category).copy(transferAccount = category.transferAccount).normalized)
+    for {
+      rows   <- sql"""SELECT valid_from, budget_type, budget_method, budget_lookback_months, budget_fixed_cents, bill_payments, transfer_account_id
+                    FROM category_settings_history WHERE category_id = ${category.id} ORDER BY valid_from"""
+                  .query[(Instant, Option[CategoryBudgetType], CategoryBudgetMethod, Option[Int], Option[Long], Int, Option[AccountId])]
+                  .map { case (from, budgetType, method, lookback, fixed, payments, transfer) =>
+                    from -> CategorySettings(budgetType, CategoryBudget(method, lookback, fixed), payments, transfer)
+                  }
+                  .to[List]
+      atSince = rows.findLast { case (from, _) => !from.isAfter(since) }.map(_._2).getOrElse(CategorySettings.of(category))
+      _      <- ((since -> atSince) :: rows.filter { case (from, _) => from.isAfter(since) }).traverse_ { case (from, settings) =>
+                  writeCategoryRow(category.id, from, linked(settings))
+                }
+    } yield ()
+  }
+
+  /** Makes an account exist from `since` in the history, when its first row is later: that row is moved back. */
+  def backdateAccount(id: AccountId, since: Instant): ConnectionIO[Unit] =
+    sql"""UPDATE account_role_history SET valid_from = $since
+          WHERE account_id = $id AND valid_from > $since
+            AND valid_from = (SELECT MIN(valid_from) FROM account_role_history WHERE account_id = $id)""".update.run.void
+
+  private def writeCategoryRow(id: CategoryId, at: Instant, s: CategorySettings): ConnectionIO[Unit] =
+    sql"""INSERT OR REPLACE INTO category_settings_history
+            (category_id, valid_from, budget_type, budget_method, budget_lookback_months, budget_fixed_cents, bill_payments, transfer_account_id)
+          VALUES ($id, $at, ${s.budgetType}, ${s.budget.method}, ${s.budget.lookbackMonths}, ${s.budget.fixedCents}, ${s.billPayments},
+                  ${s.transferAccount})""".update.run.void
+
   def deleteCategory(id: CategoryId): ConnectionIO[Unit] =
     sql"DELETE FROM category_settings_history WHERE category_id = $id".update.run.void
 

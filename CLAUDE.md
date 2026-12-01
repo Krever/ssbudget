@@ -113,6 +113,11 @@ The figures come from the same code as the live Dashboard: `CategorySummaryServi
 their path with the live variants, and the page is `DashboardView` fed by an `ArchivedDataService`. The archive has no control that
 writes, no inbox and no drill-down. The Periods page reads the roles and transfer links of each period's end from the same history.
 
+**A backdated link**: the one write that changes the past of the history on purpose. When a category is linked to an investment account
+with a `since` day (`AccountService.linkTransfer`, the MCP tool `link_transfer_category`), the link and the account count from that day: the
+category's rows from then on get the link, and the account's first row moves back to then, in ONE transaction. The closed periods after `since`
+then have the account and its deposits as money moved. `since` is not before the account's first value. Without it, both count from now.
+
 **The settings history**: `category_settings_history` (budget type, method, months, fixed amount, payments, transfer account) and
 `account_role_history`. A row is written each time the value changes, in the SAME transaction as the change, by `CategoryRepository` and
 `AccountRepository` (`SettingsHistory`), with the instant from the service's clock. The value at an instant is the latest row at or

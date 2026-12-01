@@ -176,4 +176,51 @@ class EstimatedInvestmentSpec extends RepositorySpec {
       (feb.investmentEndCents, feb.investmentMovedCents, feb.marketResultCents) shouldBe ((Some(110000L), 50000L, 10000L))
     }
   }
+
+  "linked with a since date: the account and the link are in the periods after it, so a deposit there is moved money, not a market result" in {
+    val repos    = Repositories.fromTransactor(xa)
+    val accounts = new AccountService(repos, clock)
+    val now      = Instant.parse("2026-03-10T12:00:00Z")
+    (for {
+      _       <-
+        repos.periods.create(
+          Period(PeriodId("jan"), Instant.parse("2026-01-01T08:00:00Z"), LocalDate.parse("2026-02-01"), Some(Instant.parse("2026-02-01T08:00:00Z"))),
+        )
+      _       <- repos.periods.create(Period(PeriodId("feb"), Instant.parse("2026-02-01T08:00:00Z"), LocalDate.parse("2026-03-01"), None))
+      acc     <- accounts.createInvestment("IKZE", Currency.PLN, 0L, LocalDate.parse("2025-12-31")).map(_.toOption.get)
+      // A category with a budget, made now (as on the day of the setup); the link clears the budget, in the history too.
+      _       <- repos.categories.create(Category(ikze, "IKZE", None, budgetType = Some(CategoryBudgetType.Steady)), now)
+      _       <- repos.bankTransactions.insertNew(deposit("d1", "2026-01-05"))
+      _       <- repos.bankTransactions.insertNew(deposit("d2", "2026-02-04"))
+      linked  <- accounts.linkTransfer(ikze, Some(acc.id), Some(LocalDate.parse("2025-12-31")))
+      _       <- accounts.setEstimated(acc.id, on = true)
+      _       <- accounts.addStatement(acc.id, 110000L, LocalDate.parse("2026-03-01"))
+      summary <- new PeriodService(repos, clock).summaries(None)
+      history <- repos.settingsHistory.timeline
+    } yield (linked, summary.map(s => s.period.id.value -> s).toMap, history)).asserting { case (linked, byId, history) =>
+      linked.isRight shouldBe true
+      val jan = byId("jan")
+      (jan.investmentEndCents, jan.investmentMovedCents, jan.marketResultCents) shouldBe ((Some(50000L), 50000L, 0L))
+      val feb = byId("feb")
+      (feb.investmentEndCents, feb.investmentMovedCents, feb.marketResultCents) shouldBe ((Some(110000L), 50000L, 10000L))
+      // Every row of the category from the since date has the link and no budget.
+      history.categories(ikze).map(_._2).map(s => (s.transferAccount.isDefined, s.budgetType)) should contain only ((true, None))
+    }
+  }
+
+  "a since date before the account's first value, or after today, is refused" in {
+    val repos    = Repositories.fromTransactor(xa)
+    val accounts = new AccountService(repos, clock)
+    (for {
+      acc    <- accounts.createInvestment("IKZE", Currency.PLN, 0L, LocalDate.parse("2025-12-31")).map(_.toOption.get)
+      _      <- repos.categories.create(Category(ikze, "IKZE", None), Instant.parse("2026-03-10T12:00:00Z"))
+      early  <- accounts.linkTransfer(ikze, Some(acc.id), Some(LocalDate.parse("2025-12-30")))
+      future <- accounts.linkTransfer(ikze, Some(acc.id), Some(LocalDate.parse("2026-03-11")))
+      cat    <- repos.categories.findById(ikze)
+    } yield (early, future, cat)).asserting { case (early, future, cat) =>
+      early.left.map(_.message.contains("first value")) shouldBe Left(true)
+      future.isLeft shouldBe true
+      cat.flatMap(_.transferAccount) shouldBe None
+    }
+  }
 }

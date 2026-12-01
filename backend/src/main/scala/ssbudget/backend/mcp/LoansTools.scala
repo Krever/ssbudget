@@ -221,15 +221,20 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
     ),
     McpTool(
       name = "link_transfer_category",
-      description =
-        "Makes a category the transfer category of an INVESTMENT account (`accountId: null` removes the link). Its transactions are then " +
-          "money moved to or from that investment: no longer spend or income, never a budget. With `preview: true` it writes nothing and gives the " +
-          "category's transactions: show them to the user, and propose the link only for a category that holds the deposits of that investment and " +
-          "nothing else. Only after the user confirmed.",
-      inputSchema =
-        schema("categoryId" -> text, "accountId" -> Json.obj("type" := List("string", "null")), "preview" -> Json.obj("type" := "boolean"))(
-          "categoryId",
-        ),
+      description = "Makes a category the transfer category of an INVESTMENT account (`accountId: null` removes the link). Its transactions are then " +
+        "money moved to or from that investment: no longer spend or income, never a budget. With `preview: true` it writes nothing and gives the " +
+        "category's transactions: show them to the user, and propose the link only for a category that holds the deposits of that investment and " +
+        "nothing else. `since` (a day, not before the account's first value): the link and the account count from that day in the settings history, " +
+        "so the closed periods after it have the account and its deposits as money moved (it changes their figures); without it both count " +
+        "from now. Only after the user confirmed.",
+      inputSchema = schema(
+        "categoryId" -> text,
+        "accountId"  -> Json.obj("type" := List("string", "null")),
+        "preview"    -> Json.obj("type" := "boolean"),
+        "since"      -> day,
+      )(
+        "categoryId",
+      ),
       readOnly = false,
       run = linkTransfer,
     ),
@@ -240,6 +245,7 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
       catId    <- field(arg[CategoryId](args, "categoryId"))
       accId    <- field(arg[Option[AccountId]](args, "accountId"))
       preview  <- field(arg[Option[Boolean]](args, "preview").map(_.getOrElse(false)))
+      since    <- field(arg[Option[String]](args, "since").flatMap(_.traverse(t => dayArg(JsonObject("since" -> Json.fromString(t)), "since"))))
       category <- EitherT.fromOptionF(repos.categories.findById(catId), s"Category not found: ${catId.value}")
       account  <- accId.traverse(id => EitherT.fromOptionF(repos.accounts.findById(id), s"Account not found: ${id.value}"))
       _        <-
@@ -258,11 +264,8 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
           ),
         )
         else
-          EitherT.liftF(clock.now.flatMap { now =>
-            repos.categories
-              .update(category.copy(transferAccount = accId).normalized, now)
-              .as(Json.obj("category" := category.name, "accountId" := accId))
-          })
+          write(accounts.linkTransfer(catId, accId, since))
+            .map(_ => Json.obj("category" := category.name, "accountId" := accId, "since" := since.map(_.toString)))
     } yield result).value
 }
 

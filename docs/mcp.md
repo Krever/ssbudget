@@ -56,7 +56,7 @@ set up or update loans and estimated investments from a statement that you give)
 | `create_investment_account` | yes | A manual investment account with its first value and date                             |
 | `set_investment_estimated` | yes | Its balance = last statement + what was moved into it since                            |
 | `add_investment_statement` | yes | The value of a manual investment account at the end of a day                          |
-| `link_transfer_category` | yes | A category as the transfer category of an INVESTMENT account (`preview: true` writes nothing) |
+| `link_transfer_category` | yes | A category as the transfer category of an INVESTMENT account (`preview: true` writes nothing; `since` backdates the link and the account) |
 
 The category writes go through `CategorizationService`, and the tag writes through `TagService`: the same code as the web UI. A tag
 cannot be deleted over MCP; that is done in the app.

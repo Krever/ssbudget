@@ -19,6 +19,11 @@ trait CategoryRepository {
   def update(category: Category, at: Instant): IO[Unit]
   def delete(id: CategoryId): IO[Unit]
 
+  /** Writes `category` (linked to an investment account, or not) at `at`; with `since`, the link and the account count from then in the history
+    * ([[SettingsHistory.backdateTransfer]], [[SettingsHistory.backdateAccount]]). ONE transaction: the two halves never come apart.
+    */
+  def linkTransfer(category: Category, since: Option[Instant], at: Instant): IO[Unit]
+
   /** Deletes the category and all that names it, in ONE transaction: its transactions lose the category, its rules and its budget overrides go. With
     * separate commits, a failure in the middle left transactions with no category while the category and its budget were still there.
     */
@@ -45,13 +50,20 @@ class CategoryRepositoryImpl(xa: Transactor[IO]) extends CategoryRepository {
   override def findById(id: CategoryId): IO[Option[Category]] =
     (fr"SELECT" ++ columns ++ fr"FROM categories WHERE id = $id").query[Category].option.transact(xa)
 
-  override def update(category: Category, at: Instant): IO[Unit] =
+  override def update(category: Category, at: Instant): IO[Unit] = updateC(category, at).transact(xa)
+
+  override def linkTransfer(category: Category, since: Option[Instant], at: Instant): IO[Unit] =
+    (updateC(category, at) *> (since, category.transferAccount).tupled.traverse_ { case (from, account) =>
+      SettingsHistory.backdateTransfer(category, from) *> SettingsHistory.backdateAccount(account, from)
+    }).transact(xa)
+
+  private def updateC(category: Category, at: Instant): ConnectionIO[Unit] =
     (sql"""UPDATE categories
           SET name = ${category.name}, color = ${category.color}, budget_type = ${category.budgetType},
               budget_method = ${category.budget.method}, budget_lookback_months = ${category.budget.lookbackMonths},
               budget_fixed_cents = ${category.budget.fixedCents}, bill_payments = ${category.billPayments},
               transfer_account_id = ${category.transferAccount}
-          WHERE id = ${category.id}""".update.run *> SettingsHistory.recordCategory(category, at)).transact(xa)
+          WHERE id = ${category.id}""".update.run *> SettingsHistory.recordCategory(category, at))
 
   override def delete(id: CategoryId): IO[Unit] =
     (SettingsHistory.deleteCategory(id) *> sql"DELETE FROM categories WHERE id = $id".update.run).transact(xa).void

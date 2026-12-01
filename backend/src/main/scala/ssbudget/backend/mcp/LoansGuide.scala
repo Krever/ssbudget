@@ -51,6 +51,9 @@ object LoansGuide {
         |   that holds only these deposits). Show the category's transactions with `link_transfer_category` and `preview: true`.
         |4. Show me the plan in one table and ask me to confirm. Then: `create_investment_account`, the category and its rule, `link_transfer_category`,
         |   `set_investment_estimated`. Later statements: `add_investment_statement`.
+        |   When the deposits started before today, make the account with a first value of a day before the first deposit (0.00 when it was
+        |   empty then) and link with `since` = that day: the past periods then have the account, and its deposits are money moved, not spend.
+        |   Without `since`, the account and the link count from now only. Tell me that `since` changes the figures of closed periods.
         |
         |Finish with what was written and the new figures from `list_loans`.
         |""".stripMargin,
