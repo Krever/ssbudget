@@ -542,7 +542,14 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
                 st.principalCents
                   .filter(_ => st.loan.currency != primary)
                   .fold(emptyNode)(c => span(cls := "ledger-sub", MoneyFormatter.formatSimple(Money(c, st.loan.currency)))),
-                if st.estimated then span(cls := "ledger-sub", st.statement.fold("est.")(s => s"est. · statement ${day(s.onDate)}")) else emptyNode,
+                // The part still owed, as a percent of the full credit amount, and "est." when the figure is carried from a statement.
+                List(
+                  st.leftPercent.map(p => s"$p% left"),
+                  Option.when(st.estimated)(st.statement.fold("est.")(s => s"est. · statement ${day(s.onDate)}")),
+                ).flatten match {
+                  case Nil   => emptyNode
+                  case parts => span(cls := "ledger-sub", parts.mkString(" · "))
+                },
               ),
             )
             val details =

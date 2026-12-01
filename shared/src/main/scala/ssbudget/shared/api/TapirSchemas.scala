@@ -23,6 +23,7 @@ object TapirSchemas {
   given Schema[Currency]             = Schema.string.map[Currency]((s: String) => Some(Currency(s)))(_.code)
   given Schema[ConnectionStatus]     = Schema.derivedEnumeration[ConnectionStatus].defaultStringBased
   given Schema[AccountRole]          = Schema.derivedEnumeration[AccountRole].defaultStringBased
+  given Schema[LoanInterestBasis]    = Schema.derivedEnumeration[LoanInterestBasis].defaultStringBased
   given Schema[BalanceSource]        = Schema.derivedEnumeration[BalanceSource].defaultStringBased
   given Schema[BankLinkTarget]       = Schema.derived[BankLinkTarget]
   given Schema[TransactionStatus]    = Schema.derivedEnumeration[TransactionStatus].defaultStringBased

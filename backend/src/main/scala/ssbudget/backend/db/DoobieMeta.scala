@@ -31,6 +31,7 @@ object DoobieMeta {
   given Meta[ConnectionStatus] = Meta[String].tiemap(ConnectionStatus.fromString)(ConnectionStatus.asString)
 
   given Meta[AccountRole]          = Meta[String].tiemap(AccountRole.fromString)(AccountRole.asString)
+  given Meta[LoanInterestBasis]    = Meta[String].tiemap(LoanInterestBasis.fromString)(LoanInterestBasis.asString)
   given Meta[BalanceSource]        = Meta[String].tiemap(BalanceSource.fromString)(BalanceSource.asString)
   given Meta[TransactionStatus]    = Meta[String].tiemap(TransactionStatus.fromString)(TransactionStatus.asString)
   given Meta[CategorySource]       = Meta[String].tiemap(CategorySource.fromString)(CategorySource.asString)

@@ -1,7 +1,7 @@
 package ssbudget.shared.model
 
 import io.circe.Codec
-import ssbudget.shared.json.StringId
+import ssbudget.shared.json.{EnumCodec, StringId}
 
 import java.time.{Instant, LocalDate}
 
@@ -12,8 +12,44 @@ object LoanId extends StringId[LoanId]
 /** A loan: what is still owed is estimated from its statements, its rates and its payments (the outflows whose text holds `paymentText`). It is never
   * an account: it is in no sum of accounts (net worth, free money, "Saved").
   */
-final case class Loan(id: LoanId, name: String, currency: Currency, paymentText: String, createdAt: Instant, closedAt: Option[Instant])
-    derives Codec.AsObject
+final case class Loan(
+    id: LoanId,
+    name: String,
+    currency: Currency,
+    paymentText: String,
+    createdAt: Instant,
+    closedAt: Option[Instant],
+    interestBasis: LoanInterestBasis = LoanInterestBasis.Daily,
+    // A fixed part of each payment that lowers no principal (for example the interest of a payment holiday); it counts as interest.
+    chargePerPaymentCents: Long = 0L,
+    // The full credit amount (what was lent), when known: the folded row shows the part that is still owed as a percent of it.
+    amountCents: Option[Long] = None,
+) derives Codec.AsObject
+
+/** How the interest of one payment is counted. */
+enum LoanInterestBasis {
+
+  /** principal × rate × days / 365, at the rate of each day (actual/365). */
+  case Daily
+
+  /** principal × rate / 12 for each payment, whatever the days (the rule of the schedules of mBank). */
+  case Monthly
+}
+
+object LoanInterestBasis {
+  def asString(b: LoanInterestBasis): String = b match {
+    case Daily   => "daily"
+    case Monthly => "monthly"
+  }
+
+  def fromString(s: String): Either[String, LoanInterestBasis] = s match {
+    case "daily"   => Right(Daily)
+    case "monthly" => Right(Monthly)
+    case other     => Left(s"Unknown interest basis: $other (daily or monthly)")
+  }
+
+  given Codec[LoanInterestBasis] = EnumCodec(values, asString, "interest basis")
+}
 
 /** The nominal annual rate from a day on, in basis points (585 = 5.85%). */
 final case class LoanRate(validFrom: LocalDate, annualRateBp: Int) derives Codec.AsObject
@@ -48,4 +84,12 @@ final case class LoanState(
     paidOff: Boolean,
     // The principal in the primary currency at the rate of the day (the same as principalCents for a loan in the primary currency).
     principalPrimaryCents: Option[Long] = None,
-) derives Codec.AsObject
+) derives Codec.AsObject {
+
+  /** What is still owed as a whole percent of the full credit amount; None with no amount or no figure. */
+  def leftPercent: Option[Int] =
+    for {
+      owed   <- principalCents
+      amount <- loan.amountCents.filter(_ > 0)
+    } yield math.round(owed * 100.0 / amount).toInt
+}

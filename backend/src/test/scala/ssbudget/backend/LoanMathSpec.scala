@@ -85,4 +85,24 @@ class LoanMathSpec extends AnyFreeSpec with Matchers {
     // The same when the statement of 31 December is a later statement.
     at("2027-01-04", List(statement("2026-11-04", 40500000L), statement("2026-12-31", 40000000L)), six, p) shouldBe Some((39726836L, true))
   }
+
+  "monthly interest (rate / 12 for each payment, whatever the days): the figures of the bank's schedule" in {
+    import ssbudget.shared.model.LoanInterestBasis
+    val monthly  = LoanMath.Terms(LoanInterestBasis.Monthly, 0L)
+    // Mortgage 25178769/2019: 724,580.84 on 23 November 2026 at 5.88%; the instalment of 4 December is 3,550.45 interest, 723,361.13 after it.
+    val mortgage = List(pay("2026-11-04", 477016L), pay("2026-12-04", 477016L))
+    LoanMath.principalAt(d("2026-12-04"), List(statement("2026-11-23", 72458084L)), List(rate("2019-01-01", 588)), mortgage, monthly) shouldBe
+      Some((72336113L, true))
+  }
+
+  "a fixed charge for each payment (interest of a payment holiday) lowers no principal and counts as interest" in {
+    import ssbudget.shared.model.LoanInterestBasis
+    val terms = LoanMath.Terms(LoanInterestBasis.Monthly, 2981L)
+    // Loan 51119979/2025: 179,788.97 on 23 November 2026 at 9.99%; 4 December: 1,496.74 interest + 29.81 holiday interest, 178,663.14 after it.
+    val p     = List(pay("2026-11-04", 265238L), pay("2026-12-04", 265238L))
+    val s     = List(statement("2026-11-23", 17978897L))
+    val r     = List(rate("2025-01-01", 999))
+    LoanMath.principalAt(d("2026-12-04"), s, r, p, terms) shouldBe Some((17866314L, true))
+    LoanMath.split(d("2026-12-01"), d("2026-12-31"), s, r, p, terms) shouldBe LoanMath.Split(112583L, 152655L, 1)
+  }
 }

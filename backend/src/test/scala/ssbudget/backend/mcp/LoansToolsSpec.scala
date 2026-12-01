@@ -189,4 +189,61 @@ class LoansToolsSpec extends RepositorySpec {
       mower.flatMap(_.hcursor.get[Boolean]("closed").toOption) shouldBe Some(true)
     }
   }
+
+  "list_accounts lists every account with its id, type, live balance and source" in {
+    for {
+      (repos, app) <- fixtures
+      _            <- repos.accounts.create(
+                        Account(AccountId("spend"), "Main", Currency.PLN, AccountRole.Spending, 123456L, BalanceSource.Bank, None),
+                        Instant.EPOCH,
+                      )
+      (_, acc)     <-
+        call(app, "create_investment_account", Json.obj("name" := "IKZE", "currency" := "PLN", "value" := "5000.00", "date" := "2026-01-31"))
+      (err, list)  <- call(app, "list_accounts")
+    } yield {
+      err shouldBe false
+      val rows = list.asArray.get.map(_.hcursor)
+      rows.map(_.get[String]("name").toOption.get).toSet shouldBe Set("Main", "IKZE")
+      val main = rows.find(_.get[String]("id").contains("spend")).get
+      (main.get[String]("role"), main.get[String]("balance"), main.get[String]("source")) shouldBe ((
+        Right("spending"),
+        Right("1234.56"),
+        Right("bank"),
+      ))
+      rows.find(_.get[String]("id") == acc.hcursor.get[String]("id")).get.get[Boolean]("estimated") shouldBe Right(false)
+    }
+  }
+
+  "create_loan with monthly interest and a charge for each payment" in {
+    for {
+      (_, app)    <- fixtures
+      (err, _)    <- call(
+                       app,
+                       "create_loan",
+                       Json.obj(
+                         "name"              := "Plot",
+                         "currency"          := "PLN",
+                         "paymentText"       := "25178769",
+                         "annualRatePercent" := "12",
+                         "statementDate"     := "2026-01-04",
+                         "principal"         := "100000.00",
+                         "interestBasis"     := "monthly",
+                         "chargePerPayment"  := "10.00",
+                         "amount"            := "125000.00",
+                       ),
+                     )
+      (_, loans)  <- call(app, "list_loans")
+      (bad, text) <- call(app, "update_loan", Json.obj("loanId" := "x", "interestBasis" := "yearly"))
+    } yield {
+      err shouldBe false
+      // 1,000.00 on 4 February is 1,000.00 interest (1% for the month) and the 10.00 charge, more than the payment: the payment is all interest, and
+      // the principal does not move (it never grows).
+      loans.hcursor.downArray.get[String]("owed") shouldBe Right("100000.00")
+      loans.hcursor.downArray.get[String]("interestBasis") shouldBe Right("monthly")
+      loans.hcursor.downArray.get[String]("amount") shouldBe Right("125000.00")
+      loans.hcursor.downArray.get[Int]("leftPercent") shouldBe Right(80)
+      bad shouldBe true
+      text.asString.get should include("interestBasis")
+    }
+  }
 }

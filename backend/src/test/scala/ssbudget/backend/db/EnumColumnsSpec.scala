@@ -12,6 +12,7 @@ class EnumColumnsSpec extends RepositorySpec {
   private val columns: List[(String, String, Set[String])] = List(
     ("accounts", "role", AccountRole.values.map(AccountRole.asString).toSet),
     ("accounts", "balance_source", BalanceSource.values.map(BalanceSource.asString).toSet),
+    ("loans", "interest_basis", LoanInterestBasis.values.map(LoanInterestBasis.asString).toSet),
     ("bank_connections", "status", ConnectionStatus.values.map(ConnectionStatus.asString).toSet),
     (
       "bank_account_links",

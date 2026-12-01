@@ -223,8 +223,10 @@ decision: the properties that the loans paid for are not tracked either). Its in
 - A loan has a name, a currency, a **payment text** (its instalments are the outflows that are not internal and whose text, as the search
   reads it, holds this text: usually the contract number), a nominal annual rate from a day on (`loan_rates`), and **statements**: the
   remaining principal at the end of a day (`loan_statements`)
-- Owed on a day = the last statement carried forward: interest actual/365 at the rate of each day, rounded at each payment, and each payment
-  repays the interest first. The interest of a payment is that of the whole interval since the payment before it, also when a statement falls
+- Owed on a day = the last statement carried forward: interest actual/365 at the rate of each day (`daily`), or principal × rate / 12 for each
+  payment whatever the days (`monthly`, the rule of mBank's schedules), rounded at each payment, and each payment repays the interest first. A
+  fixed charge for each payment (`chargePerPaymentCents`, for example the interest of a payment holiday) lowers no principal and counts as
+  interest. The interest of a payment is that of the whole interval since the payment before it, also when a statement falls
   inside the interval (the statement corrects the principal only). A statement includes the payments of its own day. Before the first statement the principal is carried back
   through the payments; there is no figure before the first payment. A figure that is not a statement of that day is "est."
 - A new statement keeps what the app estimated for that day before (`estimateBeforeCents`), so the page shows how far off it was
@@ -350,7 +352,8 @@ Account (spending accounts and savings buckets, unified):
   - estimated                                -- a manual investment: last statement + what its transfer category moved since
 
 Loan (tables: loans, loan_rates, loan_statements; in no sum of accounts):
-  - id, name, currency, paymentText, createdAt, closedAt
+  - id, name, currency, paymentText, createdAt, closedAt, interestBasis (daily|monthly), chargePerPaymentCents
+  - amountCents                              -- the full credit amount, when known: the folded row shows "N% left" of it
   - rate: (loanId, validFrom) -> annualRateBp
   - statement: (loanId, onDate) -> principalCents (end of the day), note, estimateBeforeCents
 
@@ -424,10 +427,10 @@ deploy needs no analytics config.
 - The session cookie does not open `/mcp`, a token does not open `/api`, and test mode has no effect on either rule. Requests with an
   `Origin` header are refused. With no tokens, no request passes.
 - The tool lists in `CategorizationTools`, `TaggingTools` and `LoansTools` (put together in `McpGuide`) are the FULL power of a token:
-  read ANY transaction (no limit on the dates), categories, rules, tags and loans; write categories, rules and tags (make, rename, put on,
+  read ANY transaction (no limit on the dates), categories, rules, tags, loans and all accounts with their balances; write categories, rules and tags (make, rename, put on,
   take off; a tag is deleted only in the app); make and change loans, their rates and statements; make manual investment accounts, mark
   them estimated, record their statements, and link a category to an investment account. Nothing deletes a loan or an account or sets a
-  bank-fed balance. The owner decided the tag part on 2026-11-30 and the loans and investments part on 2026-12-01. Do not add a tool that
+  bank-fed balance. The owner decided the tag part on 2026-11-30, and the loans and investments part and the read of all accounts on 2026-12-01. Do not add a tool that
   reads or writes something else without a decision on the security model.
 - The procedures (proposal → user confirms → apply) are the MCP prompts in `CategorizationGuide`, `TaggingGuide` and `LoansGuide`.
   Tools and prompt change together.

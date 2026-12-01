@@ -48,6 +48,7 @@ set up or update loans and estimated investments from a statement that you give)
 | `untag_transactions` | yes    | Takes one tag off up to 100 transactions; all or none                                       |
 | `list_loans`         | no     | The open loans: what is still owed (estimated), rate, last statement, this period's split   |
 | `preview_loan_payments` | no  | The outflows that a payment text matches                                                    |
+| `list_accounts`      | no     | All accounts: id, name, currency, type, live balance, source, estimated                     |
 | `create_loan`        | yes    | A loan from a statement: principal and date, rate, payment text                             |
 | `update_loan`        | yes    | Name, payment text, closed                                                                  |
 | `set_loan_rate`      | yes    | A rate from a day on                                                                        |
@@ -79,12 +80,12 @@ The endpoint is a second door into an internet-facing app, so it is built to be 
   one line a minute at most, with the client address.
 - **No browser access.** A request with an `Origin` header is refused (the DNS-rebinding guard of the MCP specification), and there are
   no CORS headers. Because cookies are not read, a web page cannot use your login against this endpoint.
-- **Least privilege.** The token gives the twenty-five tools above and nothing else: no bank-fed balances, no periods, no database export or
+- **Least privilege.** The token gives the twenty-six tools above and nothing else: no bank-fed balances, no periods, no database export or
   import, no reset, no category, tag, loan or account delete. The raw bank payload of a transaction (`rawJson`) is not returned.
 - **What a token can read and write** (the owner's decision of 2026-11-30, when tags came): it reads ANY transaction, of any date, with
   no limit on the range; it writes categories, rules and tags. The tags have no effect on the budgets or on free money.
 - **Loans and investments** (the owner's decision of 2026-12-01: "all of that configuring should be AI friendly"; the transfer link confirmed
-  separately): a token makes and changes loans, their rates and statements; makes manual investment accounts, marks them estimated and records
+  separately; reading all accounts on 2026-12-01): a token reads all accounts, makes and changes loans, their rates and statements; makes manual investment accounts, marks them estimated and records
   their statements; and links a category to an investment account. Loans are in no account sum. It cannot delete a loan or an account, or set a
   bank-fed balance.
 - **Database import.** An imported database brings its own `mcp_tokens` table: tokens of the imported file work, and the tokens

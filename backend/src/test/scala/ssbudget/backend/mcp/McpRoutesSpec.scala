@@ -314,6 +314,7 @@ class McpRoutesSpec extends RepositorySpec {
           "untag_transactions",
           "list_loans",
           "preview_loan_payments",
+          "list_accounts",
           "create_loan",
           "update_loan",
           "set_loan_rate",
@@ -333,6 +334,7 @@ class McpRoutesSpec extends RepositorySpec {
           "list_tags",
           "list_loans",
           "preview_loan_payments",
+          "list_accounts",
         )
       }
     }

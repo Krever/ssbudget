@@ -8,7 +8,7 @@ import io.circe.JsonObject
 import io.circe.syntax.*
 import ssbudget.backend.db.Repositories
 import ssbudget.backend.db.repository.TransactionFilter
-import ssbudget.backend.service.{AccountService, AppClock, LoanService}
+import ssbudget.backend.service.{AccountReads, AccountService, AppClock, LoanService}
 import ssbudget.shared.api.ApiError
 import ssbudget.shared.model.*
 
@@ -68,10 +68,34 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
         },
     ),
     McpTool(
+      name = "list_accounts",
+      description = "All accounts: id, name, currency, type (spending, holding, savings, investment), live balance (an estimated investment " +
+        "from its last statement and its deposits since), the source of its balance (manual, bank, card_group), whether it is estimated, and " +
+        "when the balance was last set. The ids are for set_investment_estimated, add_investment_statement and link_transfer_category.",
+      inputSchema = schema()(),
+      readOnly = true,
+      run = _ =>
+        new AccountReads(repos, clock).all.map { all =>
+          Right(all.map { a =>
+            Json.obj(
+              "id"               := a.id,
+              "name"             := a.name,
+              "currency"         := a.currency,
+              "role"             := a.role,
+              "balance"          := amount(a.balanceCents),
+              "source"           := a.balanceSource,
+              "estimated"        := a.isEstimated,
+              "balanceUpdatedAt" := a.balanceUpdatedAt.map(_.toString),
+            )
+          }.asJson)
+        },
+    ),
+    McpTool(
       name = "create_loan",
-      description =
-        "Makes a loan from a statement: the remaining principal at the end of `statementDate`, and the rate from that day on. Only after " +
-          "the user confirmed the values.",
+      description = "Makes a loan from a statement: the remaining principal at the end of `statementDate`, and the rate from that day on. " +
+        "`interestBasis`: `monthly` when the schedule's interest of an instalment is principal × rate / 12 (mBank), `daily` when it follows the " +
+        "days (the default). `chargePerPayment`: a fixed part of each instalment that lowers no principal (for example the interest of a payment " +
+        "holiday). `amount`: the full credit amount (what was lent), for the percent still owed. Only after the user confirmed the values.",
       inputSchema = schema(
         "name"              -> text,
         "currency"          -> text,
@@ -79,24 +103,39 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
         "annualRatePercent" -> Json.obj("type" := "string", "description" := "The nominal annual rate, like 5.85"),
         "statementDate"     -> day,
         "principal"         -> money,
+        "interestBasis"     -> basisSchema,
+        "chargePerPayment"  -> money,
+        "amount"            -> money,
       )("name", "currency", "paymentText", "annualRatePercent", "statementDate", "principal"),
       readOnly = false,
       run = args =>
         (for {
-          name <- field(arg[String](args, "name"))
-          cur  <- field(arg[String](args, "currency").map(c => Currency(c.trim.toUpperCase)))
-          text <- field(arg[String](args, "paymentText"))
-          rate <- field(arg[String](args, "annualRatePercent").flatMap(percentBp))
-          from <- field(dayArg(args, "statementDate"))
-          owed <- field(arg[String](args, "principal").flatMap(cents))
-          loan <- write(loans.create(name, cur, text, rate, from, owed))
+          name   <- field(arg[String](args, "name"))
+          cur    <- field(arg[String](args, "currency").map(c => Currency(c.trim.toUpperCase)))
+          text   <- field(arg[String](args, "paymentText"))
+          rate   <- field(arg[String](args, "annualRatePercent").flatMap(percentBp))
+          from   <- field(dayArg(args, "statementDate"))
+          owed   <- field(arg[String](args, "principal").flatMap(cents))
+          basis  <- field(basisArg(args).map(_.getOrElse(LoanInterestBasis.Daily)))
+          charge <- field(arg[Option[String]](args, "chargePerPayment").flatMap(_.traverse(cents)).map(_.getOrElse(0L)))
+          full   <- field(arg[Option[String]](args, "amount").flatMap(_.traverse(cents)))
+          loan   <- write(loans.create(name, cur, text, rate, from, owed, basis, charge, full))
         } yield Json.obj("id" := loan.id, "name" := loan.name)).value,
     ),
     McpTool(
       name = "update_loan",
-      description = "Changes the name or the payment text of a loan, or closes it (`closed: true`, for a loan that is paid off) or opens it again. " +
-        "Only after the user confirmed.",
-      inputSchema = schema("loanId" -> text, "name" -> text, "paymentText" -> text, "closed" -> Json.obj("type" := "boolean"))("loanId"),
+      description = "Changes the name, the payment text, the interest basis, the charge for each payment or the full credit amount (`amount`) " +
+        "of a loan, or closes it (`closed: " +
+        "true`, for a loan that is paid off) or opens it again. Only after the user confirmed.",
+      inputSchema = schema(
+        "loanId"           -> text,
+        "name"             -> text,
+        "paymentText"      -> text,
+        "closed"           -> Json.obj("type" := "boolean"),
+        "interestBasis"    -> basisSchema,
+        "chargePerPayment" -> money,
+        "amount"           -> money,
+      )("loanId"),
       readOnly = false,
       run = args =>
         (for {
@@ -104,7 +143,10 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
           name   <- field(arg[Option[String]](args, "name"))
           text   <- field(arg[Option[String]](args, "paymentText"))
           closed <- field(arg[Option[Boolean]](args, "closed"))
-          loan   <- write(loans.update(id, name, text, closed))
+          basis  <- field(basisArg(args))
+          charge <- field(arg[Option[String]](args, "chargePerPayment").flatMap(_.traverse(cents)))
+          full   <- field(arg[Option[String]](args, "amount").flatMap(_.traverse(cents)))
+          loan   <- write(loans.update(id, name, text, closed, basis, charge, full))
         } yield Json.obj("id" := loan.id, "name" := loan.name, "closed" := loan.closedAt.isDefined)).value,
     ),
     McpTool(
@@ -249,6 +291,13 @@ object LoansTools {
 
   private def amount(cents: Long): String = BigDecimal(cents, 2).toString
 
+  private val basisSchema = Json.obj("type" := "string", "enum" := List("monthly", "daily"))
+
+  private def basisArg(args: JsonObject): Either[String, Option[LoanInterestBasis]] =
+    CategorizationTools
+      .arg[Option[String]](args, "interestBasis")
+      .flatMap(_.traverse(t => LoanInterestBasis.fromString(t.trim).leftMap(_ => s"Invalid `interestBasis`: '$t' (monthly or daily)")))
+
   private def stateJson(s: LoanState): Json =
     Json
       .obj(
@@ -256,6 +305,10 @@ object LoansTools {
         "name"                   := s.loan.name,
         "currency"               := s.loan.currency,
         "paymentText"            := s.loan.paymentText,
+        "interestBasis"          := LoanInterestBasis.asString(s.loan.interestBasis),
+        "chargePerPayment"       := amount(s.loan.chargePerPaymentCents),
+        "amount"                 := s.loan.amountCents.map(amount),
+        "leftPercent"            := s.leftPercent,
         "owed"                   := s.principalCents.map(amount),
         "estimated"              := s.estimated,
         "paidOff"                := s.paidOff,

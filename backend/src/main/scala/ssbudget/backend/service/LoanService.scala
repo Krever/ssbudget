@@ -59,20 +59,42 @@ final class LoanService(repos: Repositories, clock: AppClock) {
   def preview(paymentText: String): IO[List[TransactionSearchRow]] =
     outflows.map(rows => matching(paymentText, rows).sortBy(_.bookedAt.toEpochMilli))
 
-  def create(name: String, currency: Currency, paymentText: String, rateBp: Int, statementDay: LocalDate, principalCents: Long): Result[Loan] =
-    validate(name, paymentText, Some(rateBp), Some(principalCents)) match {
+  def create(
+      name: String,
+      currency: Currency,
+      paymentText: String,
+      rateBp: Int,
+      statementDay: LocalDate,
+      principalCents: Long,
+      basis: LoanInterestBasis = LoanInterestBasis.Daily,
+      chargeCents: Long = 0L,
+      amountCents: Option[Long] = None,
+  ): Result[Loan] =
+    validate(name, paymentText, Some(rateBp), Some(principalCents))
+      .orElse(validCharge(chargeCents))
+      .orElse(amountCents.flatMap(validAmount)) match {
       case Some(error) => IO.pure(Left(error))
       case None        =>
         for {
           now <- clock.now
-          loan = Loan(LoanId(UUID.randomUUID().toString), name.trim, currency, paymentText.trim, now, None)
+          loan = Loan(LoanId(UUID.randomUUID().toString), name.trim, currency, paymentText.trim, now, None, basis, chargeCents, amountCents)
           _   <- repos.loans.create(loan, LoanRate(statementDay, rateBp), LoanStatement(statementDay, principalCents, None, None), now)
         } yield Right(loan)
     }
 
-  def update(id: LoanId, name: Option[String], paymentText: Option[String], closed: Option[Boolean]): Result[Loan] =
+  def update(
+      id: LoanId,
+      name: Option[String],
+      paymentText: Option[String],
+      closed: Option[Boolean],
+      basis: Option[LoanInterestBasis] = None,
+      chargeCents: Option[Long] = None,
+      amountCents: Option[Long] = None,
+  ): Result[Loan] =
     withLoan(id) { loan =>
-      validate(name.getOrElse(loan.name), paymentText.getOrElse(loan.paymentText), None, None) match {
+      validate(name.getOrElse(loan.name), paymentText.getOrElse(loan.paymentText), None, None)
+        .orElse(chargeCents.flatMap(validCharge))
+        .orElse(amountCents.flatMap(validAmount)) match {
         case Some(error) => IO.pure(Left(error))
         case None        =>
           clock.now.flatMap { now =>
@@ -80,6 +102,9 @@ final class LoanService(repos: Repositories, clock: AppClock) {
               name = name.fold(loan.name)(_.trim),
               paymentText = paymentText.fold(loan.paymentText)(_.trim),
               closedAt = closed.fold(loan.closedAt)(c => if c then loan.closedAt.orElse(Some(now)) else None),
+              interestBasis = basis.getOrElse(loan.interestBasis),
+              chargePerPaymentCents = chargeCents.getOrElse(loan.chargePerPaymentCents),
+              amountCents = amountCents.orElse(loan.amountCents),
             )
             repos.loans.update(updated).as(Right(updated))
           }
@@ -105,7 +130,7 @@ final class LoanService(repos: Repositories, clock: AppClock) {
           pays  <- payments(loan)
           now   <- clock.now
           others = stmts.filterNot(_.onDate == day)
-          before = LoanMath.principalAt(day, others, rates, pays).map(_._1)
+          before = LoanMath.principalAt(day, others, rates, pays, termsOf(loan)).map(_._1)
           s      = LoanStatement(day, principalCents, note.map(_.trim).filter(_.nonEmpty), before)
           _     <- repos.loans.addStatement(id, s, now)
         } yield Right(s)
@@ -121,9 +146,9 @@ final class LoanService(repos: Repositories, clock: AppClock) {
       window: PeriodWindow,
       pays: List[LoanMath.Payment],
   ): Option[LoanState] =
-    LoanMath.principalAt(day, stmts, rates, pays).map { case (principal, estimated) =>
+    LoanMath.principalAt(day, stmts, rates, pays, termsOf(loan)).map { case (principal, estimated) =>
       val until     = window.closedOn.fold(day)(c => if c.minusDays(1).isBefore(day) then c.minusDays(1) else day)
-      val split     = LoanMath.split(window.firstDay, until, stmts, rates, pays)
+      val split     = LoanMath.split(window.firstDay, until, stmts, rates, pays, termsOf(loan))
       val statement = stmts.filterNot(_.onDate.isAfter(day)).lastOption.orElse(stmts.headOption)
       val rateNow   = rates.filterNot(_.validFrom.isAfter(day)).lastOption.orElse(rates.headOption).map(_.annualRateBp)
       LoanState(
@@ -168,6 +193,14 @@ final class LoanService(repos: Repositories, clock: AppClock) {
     else if rateBp.exists(_ < 0) then Some(ApiError.invalid("A rate is not below zero."))
     else if principal.exists(_ < 0) then Some(ApiError.invalid("A principal is not below zero."))
     else None
+
+  private def validCharge(cents: Long): Option[ApiError] =
+    Option.when(cents < 0)(ApiError.invalid("A charge for each payment is not below zero."))
+
+  private def validAmount(cents: Long): Option[ApiError] =
+    Option.when(cents <= 0)(ApiError.invalid("The full credit amount is above zero."))
+
+  private def termsOf(loan: Loan): LoanMath.Terms = LoanMath.Terms(loan.interestBasis, loan.chargePerPaymentCents)
 
   private def withLoan[A](id: LoanId)(f: Loan => Result[A]): Result[A] =
     repos.loans.findById(id).flatMap {

@@ -1,6 +1,6 @@
 package ssbudget.backend.service
 
-import ssbudget.shared.model.{LoanRate, LoanStatement}
+import ssbudget.shared.model.{LoanInterestBasis, LoanRate, LoanStatement}
 
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -13,6 +13,9 @@ import java.time.temporal.ChronoUnit
   * since the payment before it. Only when no payment is before it does the interval start at the statement. A statement is the principal at the END
   * of its day: it holds the payments of that day. Before the first statement the principal is carried BACK through the payments: before = (after +
   * payment) / (1 + rate × days / 365). There is no figure before the first payment, and none with no statement. The principal is never below zero.
+  *
+  * [[Terms]] change two parts of the rule for one loan: the interest of a payment can be principal × rate / 12, whatever the days (`Monthly`, the
+  * rule of the schedules of mBank), and a fixed charge of each payment can lower no principal (it counts as interest).
   */
 object LoanMath {
 
@@ -20,31 +23,57 @@ object LoanMath {
 
   final case class Split(repaidCents: Long, interestCents: Long, count: Int)
 
+  /** How the interest of a payment is counted, and the part of each payment that lowers no principal. */
+  final case class Terms(basis: LoanInterestBasis, chargeCents: Long)
+
+  object Terms {
+    val Daily: Terms = Terms(LoanInterestBasis.Daily, 0L)
+  }
+
   /** One step of the timeline: the principal at the end of `day`, after a payment or a statement of that day. */
   final private case class Step(day: LocalDate, payment: Option[Payment], interestCents: Long, principalCents: Long, estimated: Boolean)
 
   /** The days of an interval when the first payment has no payment before it. */
   private val firstInterval = 30
 
-  def principalAt(day: LocalDate, statements: List[LoanStatement], rates: List[LoanRate], payments: List[Payment]): Option[(Long, Boolean)] =
-    timeline(statements, rates, payments)._1.filterNot(_.day.isAfter(day)).lastOption.map(s => (s.principalCents, s.estimated))
+  def principalAt(
+      day: LocalDate,
+      statements: List[LoanStatement],
+      rates: List[LoanRate],
+      payments: List[Payment],
+      terms: Terms = Terms.Daily,
+  ): Option[(Long, Boolean)] =
+    timeline(statements, rates, payments, terms)._1.filterNot(_.day.isAfter(day)).lastOption.map(s => (s.principalCents, s.estimated))
 
-  def split(from: LocalDate, to: LocalDate, statements: List[LoanStatement], rates: List[LoanRate], payments: List[Payment]): Split = {
-    val steps = timeline(statements, rates, payments)._2.filter(s => !s.day.isBefore(from) && !s.day.isAfter(to))
+  def split(
+      from: LocalDate,
+      to: LocalDate,
+      statements: List[LoanStatement],
+      rates: List[LoanRate],
+      payments: List[Payment],
+      terms: Terms = Terms.Daily,
+  ): Split = {
+    val steps = timeline(statements, rates, payments, terms)._2.filter(s => !s.day.isBefore(from) && !s.day.isAfter(to))
     Split(steps.map(s => s.payment.get.cents - s.interestCents).sum, steps.map(_.interestCents).sum, steps.size)
   }
 
-  /** The sum of rate / 365 over the days after `from` up to and including `to`, with the rate of each day. */
-  private def factor(from: LocalDate, to: LocalDate, rates: List[LoanRate]): Double = {
+  /** The interest of the interval from `from` (excluded) to `to` (included) as a part of the principal. Daily: the sum of rate / 365 over its days,
+    * with the rate of each day. Monthly: rate / 12, with the mean rate of its days (one payment is one month). An empty interval has none.
+    */
+  private def factor(from: LocalDate, to: LocalDate, rates: List[LoanRate], basis: LoanInterestBasis): Double = {
     val sorted                    = rates.sortBy(_.validFrom.toEpochDay)
     def rateOn(d: LocalDate): Int = sorted.filterNot(_.validFrom.isAfter(d)).lastOption.orElse(sorted.headOption).fold(0)(_.annualRateBp)
-    Iterator.iterate(from.plusDays(1))(_.plusDays(1)).takeWhile(!_.isAfter(to)).map(d => rateOn(d) / 10000.0 / 365.0).sum
+    val daily                     = Iterator.iterate(from.plusDays(1))(_.plusDays(1)).takeWhile(!_.isAfter(to)).map(d => rateOn(d) / 10000.0).toList
+    basis match {
+      case LoanInterestBasis.Daily   => daily.map(_ / 365.0).sum
+      case LoanInterestBasis.Monthly => if daily.isEmpty then 0.0 else daily.sum / daily.size / 12.0
+    }
   }
 
   /** The principal at the end of each day that has a step, and the steps of all payments (for the split; a payment on the day of the first statement
     * is in the second list only, because that day's principal is the statement).
     */
-  private def timeline(statements: List[LoanStatement], rates: List[LoanRate], payments: List[Payment]): (List[Step], List[Step]) =
+  private def timeline(statements: List[LoanStatement], rates: List[LoanRate], payments: List[Payment], terms: Terms): (List[Step], List[Step]) =
     statements.sortBy(_.onDate.toEpochDay) match {
       case Nil                 => (Nil, Nil)
       case sorted @ first :: _ =>
@@ -56,7 +85,8 @@ object LoanMath {
           .reverse
           .foldLeft((first.principalCents, List.empty[Step])) { case ((after, acc), p) =>
             val from   = previous.get(p).flatten.fold(p.day.minusDays(firstInterval))(_.day)
-            val before = math.round((after + p.cents) / (1 + factor(from, p.day, rates)))
+            // after = before × (1 + factor) − (payment − charge), so:
+            val before = math.round((after + p.cents - terms.chargeCents) / (1 + factor(from, p.day, rates, terms.basis)))
             // The step of the day BEFORE this payment's day holds `before`; the payment's own day holds `after`.
             (before, Step(p.day, Some(p), p.cents - (before - after), after, estimated = true) :: acc)
           }
@@ -75,7 +105,8 @@ object LoanMath {
             e match {
               case Right(s) => (Step(s.onDate, None, 0L, s.principalCents, estimated = false) :: acc, paidOn)
               case Left(p)  =>
-                val interest = math.min(math.round(last.principalCents * factor(paidOn, p.day, rates)), p.cents)
+                val interest =
+                  math.min(math.round(last.principalCents * factor(paidOn, p.day, rates, terms.basis)) + terms.chargeCents, p.cents)
                 (Step(p.day, Some(p), interest, math.max(0L, last.principalCents - (p.cents - interest)), estimated = true) :: acc, p.day)
             }
           }

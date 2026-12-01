@@ -33,18 +33,28 @@ trait LoanRepository {
 class LoanRepositoryImpl(xa: Transactor[IO]) extends LoanRepository {
 
   override def findAll: IO[List[Loan]] =
-    sql"SELECT id, name, currency, payment_text, created_at, closed_at FROM loans ORDER BY name".query[Loan].to[List].transact(xa)
+    sql"SELECT id, name, currency, payment_text, created_at, closed_at, interest_basis, charge_per_payment_cents, amount_cents FROM loans ORDER BY name"
+      .query[Loan]
+      .to[List]
+      .transact(xa)
 
   override def findById(id: LoanId): IO[Option[Loan]] =
-    sql"SELECT id, name, currency, payment_text, created_at, closed_at FROM loans WHERE id = $id".query[Loan].option.transact(xa)
+    sql"SELECT id, name, currency, payment_text, created_at, closed_at, interest_basis, charge_per_payment_cents, amount_cents FROM loans WHERE id = $id"
+      .query[Loan]
+      .option
+      .transact(xa)
 
   override def create(loan: Loan, rate: LoanRate, statement: LoanStatement, at: Instant): IO[Unit] =
-    (sql"""INSERT INTO loans (id, name, currency, payment_text, created_at, closed_at)
-           VALUES (${loan.id}, ${loan.name}, ${loan.currency}, ${loan.paymentText}, ${loan.createdAt}, ${loan.closedAt})""".update.run *>
+    (sql"""INSERT INTO loans (id, name, currency, payment_text, created_at, closed_at, interest_basis, charge_per_payment_cents, amount_cents)
+           VALUES (${loan.id}, ${loan.name}, ${loan.currency}, ${loan.paymentText}, ${loan.createdAt}, ${loan.closedAt}, ${loan.interestBasis},
+                   ${loan.chargePerPaymentCents}, ${loan.amountCents})""".update.run *>
       setRateC(loan.id, rate) *> addStatementC(loan.id, statement, at)).transact(xa)
 
   override def update(loan: Loan): IO[Unit] =
-    sql"""UPDATE loans SET name = ${loan.name}, payment_text = ${loan.paymentText}, closed_at = ${loan.closedAt} WHERE id = ${loan.id}""".update.run
+    sql"""UPDATE loans SET name = ${loan.name}, payment_text = ${loan.paymentText}, closed_at = ${loan.closedAt},
+                           interest_basis = ${loan.interestBasis}, charge_per_payment_cents = ${loan.chargePerPaymentCents},
+                           amount_cents = ${loan.amountCents}
+          WHERE id = ${loan.id}""".update.run
       .transact(xa)
       .void
 
