@@ -40,7 +40,12 @@ trait AccountRepository {
   /** Creates the account and records its balance as the first entry of its history, in ONE transaction. Without that first record, the first balance
     * that is set later would be the baseline of the period, and money put into a new account would never show as a change.
     */
-  def createWithOpeningBalance(account: Account, at: Instant): IO[Unit]
+  def createWithOpeningBalance(account: Account, at: Instant): IO[Unit] = createWithOpeningBalance(account, at, at)
+
+  /** The same, with the first balance recorded at `at` and the account's type history from `historyAt`: an account that is set up now with a value of
+    * an earlier day exists from now in the settings history, as the category settings that are written with it.
+    */
+  def createWithOpeningBalance(account: Account, at: Instant, historyAt: Instant): IO[Unit]
 
   /** Deletes the account with its balance history and its role history, in ONE transaction. Its transfer categories become ordinary categories (their
     * settings history gets a row at `at`). With separate commits, a failure after the first step left an account with no history.
@@ -115,7 +120,7 @@ class AccountRepositoryImpl(xa: Transactor[IO]) extends AccountRepository {
     program.transact(xa)
   }
 
-  override def createWithOpeningBalance(account: Account, at: Instant): IO[Unit] = {
+  override def createWithOpeningBalance(account: Account, at: Instant, historyAt: Instant): IO[Unit] = {
     val snapId = BalanceSnapshotId(UUID.randomUUID().toString)
     val create = sql"""
       INSERT INTO accounts (id, name, currency, role, balance_cents, balance_source, balance_updated_at)
@@ -124,7 +129,7 @@ class AccountRepositoryImpl(xa: Transactor[IO]) extends AccountRepository {
     """.update.run
     val record = sql"""INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at)
                        VALUES ($snapId, ${account.id}, ${account.balanceCents}, ${account.currency}, $at)""".update.run
-    (create *> record *> SettingsHistory.recordAccountRole(account.id, account.role, at)).transact(xa).void
+    (create *> record *> SettingsHistory.recordAccountRole(account.id, account.role, historyAt)).transact(xa).void
   }
 
   override def deleteWithHistory(id: AccountId, at: Instant): IO[Unit] =

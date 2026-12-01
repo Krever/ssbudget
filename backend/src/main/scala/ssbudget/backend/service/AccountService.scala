@@ -98,8 +98,9 @@ class AccountService(repos: Repositories, clock: AppClock = AppClock.system) {
       val at      = endOf(day)
       val account =
         Account(AccountId(UUID.randomUUID().toString), name.trim, currency, AccountRole.Investment, valueCents, BalanceSource.Manual, Some(at))
-      // The account exists from the day of its first value: its type history and its first record both start there.
-      repos.accounts.createWithOpeningBalance(account, at).as(Right(account))
+      // The first record is of `day`, but the account exists in the settings history from now, as the transfer category that is linked to it
+      // now. A period that closed before the setup keeps its figures: with the account in it and the link not, its deposits were a market result.
+      clock.now.flatMap(now => repos.accounts.createWithOpeningBalance(account, at, if now.isAfter(at) then now else at).as(Right(account)))
     }
 
   /** Marks a manual investment account estimated (its balance is its last statement plus what was moved into it since), or not. It needs a transfer

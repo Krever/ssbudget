@@ -147,4 +147,33 @@ class EstimatedInvestmentSpec extends RepositorySpec {
       snaps.map(_.amount).sorted shouldBe List(600000L, 700000L)
     }
   }
+
+  "an investment set up now with an earlier first value is in no period that closed before it was set up" in {
+    // A closed period of January, the open one from 1 February. The category of the deposits is made now, as on the day of the setup: the periods
+    // before it read their transfer links as they were, so the account must not be in them either, or its deposits would be a market result.
+    val repos    = Repositories.fromTransactor(xa)
+    val accounts = new AccountService(repos, clock)
+    val now      = Instant.parse("2026-03-10T12:00:00Z")
+    (for {
+      _       <-
+        repos.periods.create(
+          Period(PeriodId("jan"), Instant.parse("2026-01-01T08:00:00Z"), LocalDate.parse("2026-02-01"), Some(Instant.parse("2026-02-01T08:00:00Z"))),
+        )
+      _       <- repos.periods.create(Period(PeriodId("feb"), Instant.parse("2026-02-01T08:00:00Z"), LocalDate.parse("2026-03-01"), None))
+      acc     <- accounts.createInvestment("IKZE", Currency.PLN, 0L, LocalDate.parse("2025-12-31")).map(_.toOption.get)
+      _       <- repos.categories.create(Category(ikze, "IKZE", None, transferAccount = Some(acc.id)), now)
+      _       <- repos.bankTransactions.insertNew(deposit("d1", "2026-01-05"))
+      _       <- repos.bankTransactions.insertNew(deposit("d2", "2026-02-04"))
+      _       <- accounts.setEstimated(acc.id, on = true)
+      _       <- accounts.addStatement(acc.id, 110000L, LocalDate.parse("2026-03-01"))
+      summary <- new PeriodService(repos, clock).summaries(None)
+    } yield summary.map(s => s.period.id.value -> s).toMap).asserting { byId =>
+      val jan = byId("jan")
+      // No investment account at all in January.
+      (jan.investmentEndCents, jan.investmentMovedCents, jan.marketResultCents) shouldBe ((None, 0L, 0L))
+      // The open period: from the first value (0.00) and the deposit of January, 500.00 at its start; 500.00 moved in; 100.00 of market result.
+      val feb = byId("feb")
+      (feb.investmentEndCents, feb.investmentMovedCents, feb.marketResultCents) shouldBe ((Some(110000L), 50000L, 10000L))
+    }
+  }
 }

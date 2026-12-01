@@ -210,7 +210,8 @@ statistic ran over — with the lookback window shaded, so the window can be pic
 - So between statements its market result is zero, and a new statement puts the correction into the market result of its period
 - A statement is the value at the END of its day (`AccountService.addStatement`, a record at the last millisecond of the day). A statement of
   an earlier day goes into the history and leaves the current balance; a day after today is refused. `createInvestment` writes the first
-  value as the one record: no opening zero
+  value as the one record: no opening zero. The account exists in the settings history from the moment it is set up, not from the day of that
+  value: a period that closed before has no transfer link to it either, so it must not have the account
 - To be marked estimated an account must be manual, an investment, and have a transfer category (`AccountService.setEstimated`). The flag
   counts only while it is a manual investment (`Account.isEstimated`): a later bank link or change of type ends it with no write
 - When it also has a ledger of its own, the transfers are added to that ledger, and a transfer that its own ledger holds is not counted twice
