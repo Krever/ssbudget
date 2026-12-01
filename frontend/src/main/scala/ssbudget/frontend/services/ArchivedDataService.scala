@@ -51,7 +51,7 @@ final class ArchivedDataService(d: PeriodDashboard) extends DataService {
   override def budgetedCategories: Signal[List[CategorySummary]] =
     Val(d.categories.filter(_.category.budgetType.isDefined).sortBy(_.category.name))
 
-  override def loans: Signal[List[LoanState]]       = Val(Nil)
+  override def loans: Signal[List[LoanState]]       = Val(d.loans)
   override def deleteLoan(id: LoanId): Future[Unit] = readOnly
 
   override def bankAccountBalance: Signal[Money] = Val(sum(ofRole(AccountRole.Spending)))

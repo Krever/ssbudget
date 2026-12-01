@@ -203,4 +203,22 @@ class PeriodArchiveServiceSpec extends RepositorySpec {
       d          <- dashboard(s, "nov")
     } yield d.freeMoney.snapshots.map(_.onDate.toString)).asserting(_ shouldBe List("2026-11-29", "2026-11-30"))
   }
+
+  "The archive has the loans at the end of the period's last day, with the period's repaid and interest" in {
+    (for {
+      (repos, s) <- setup()
+      // 10,000.00 at 0% on 31 October; a payment of 1,000.00 on 15 November (in November) and one on 4 December (after it).
+      _          <- repos.loans.create(
+                      Loan(LoanId("l"), "Plot loan", Currency.PLN, "51119979", Instant.parse("2026-12-10T00:00:00Z"), None),
+                      LoanRate(LocalDate.parse("2026-10-31"), 0),
+                      LoanStatement(LocalDate.parse("2026-10-31"), 1000000L, None, None),
+                      Instant.parse("2026-12-10T00:00:00Z"),
+                    )
+      _          <- repos.bankTransactions.insertNew(tx("l1", -100000L, "2026-11-15", None, "2026-11-16T09:00:00Z").copy(remittance = Some("UG 51119979")))
+      _          <- repos.bankTransactions.insertNew(tx("l2", -100000L, "2026-12-04", None, "2026-12-05T09:00:00Z").copy(remittance = Some("UG 51119979")))
+      d          <- dashboard(s, "nov")
+    } yield d.loans).asserting { loans =>
+      loans.map(l => (l.loan.name, l.principalCents, l.repaidCents, l.interestCents)) shouldBe List(("Plot loan", Some(900000L), 100000L, 0L))
+    }
+  }
 }

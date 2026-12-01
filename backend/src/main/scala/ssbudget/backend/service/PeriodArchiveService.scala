@@ -38,6 +38,7 @@ final class PeriodArchiveService(repos: Repositories, summaries: CategorySummary
       lines       <- summaries.summariesAt(p)
       // The accounts that existed then, with their roles then and their balances at the end of the last day. One with no balance then is left out.
       accounts     = allAccounts.flatMap(timeline.accountAt(_, boundary)).flatMap(a => history.asOf(a.id, boundary).map(b => a.copy(balanceCents = b)))
+      loans       <- new LoanService(repos, clock).states(lastDay, PeriodWindow.of(p))
       baselines   <- periods.baselinesAt(p, accounts, cats.flatMap(timeline.categoryAt(_, boundary)), history)
     } yield PeriodDashboard(
       period = p,
@@ -50,6 +51,7 @@ final class PeriodArchiveService(repos: Repositories, summaries: CategorySummary
       freeMoney = FreeMoneyHistory(snapshots, Nil),
       settingsKnown = !boundary.isBefore(startedAt),
       historyStartedAt = startedAt,
+      loans = loans,
     )
   }
 

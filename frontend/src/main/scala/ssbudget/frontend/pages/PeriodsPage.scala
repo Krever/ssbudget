@@ -322,6 +322,15 @@ object PeriodsPage {
           cls := "mb-2 small",
           a(Router.linkTo(Page.PeriodDashboard(s.period.id.value)), dataAttr("period-dashboard") := s.period.id.value, "Dashboard at the end →"),
         ),
+      // The loans at the period's end: one line, outside net worth (details per loan in the Dashboard of the period).
+      s.loansOwedEndCents.fold(emptyNode) { owed =>
+        div(
+          cls                   := "mb-2 small text-muted",
+          dataAttr("loans-end") := "",
+          s"Loans at the end: ${MoneyFormatter.formatBare(owed)} owed · ${MoneyFormatter.formatBare(s.loansRepaidCents)} repaid · " +
+            s"${MoneyFormatter.formatBare(s.loansInterestCents)} interest (not in net worth)",
+        )
+      },
       // The second line is shown for a closed period too: it shows on which days the period went worse than its usual day.
       FreeMoneyChart(points, projection, FreeMoneyTrend.projectionHistory(s.period, points), s.currency, ChartKit.lightSurface).map { chart =>
         div(

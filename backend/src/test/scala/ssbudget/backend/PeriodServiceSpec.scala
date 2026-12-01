@@ -159,6 +159,38 @@ class PeriodServiceSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
     }
   }
 
+  "The loans of a period" - {
+    "are in its row at its end, and not in net worth or the savings figures" in {
+      val seed = for {
+        _ <- reportSeed
+        _ <-
+          sql"""INSERT INTO loans (id, name, currency, payment_text, created_at) VALUES ('l', 'Plot', 'PLN', 'KREDYT-X', '2026-04-10T00:00:00.000Z')""".update.run
+        _ <- sql"""INSERT INTO loan_rates (loan_id, valid_from, annual_rate_bp) VALUES ('l', '2026-02-28', 0)""".update.run
+        _ <- sql"""INSERT INTO loan_statements (loan_id, on_date, principal_cents, recorded_at)
+                   VALUES ('l', '2026-02-28', 500000, '2026-04-10T00:00:00.000Z')""".update.run
+        _ <- sql"""INSERT INTO bank_transactions
+                     (id, connection_id, eb_account_uid, dedup_key, amount_cents, currency, status, booked_at, raw_json, imported_at, is_internal,
+                      remittance)
+                   VALUES ('lp', 'conn1', 'uid-other', 'lp', -50000, 'PLN', 'booked', '2026-03-12T00:00:00.000Z', '{}', $aprilStart, 0, 'KREDYT-X')""".update.run
+      } yield ()
+      for {
+        withLoan <- withDatabase(seed)((service, _, _) => service.summaries(None))
+        without  <- withDatabase(reportSeed)((service, _, _) => service.summaries(None))
+      } yield {
+        val march  = withLoan.find(_.period.id == PeriodId("march")).get
+        march.loansOwedEndCents shouldBe Some(450000L)
+        march.loansRepaidCents shouldBe 50000L
+        march.loansInterestCents shouldBe 0L
+        val before = without.find(_.period.id == PeriodId("march")).get
+        (march.savedCents, march.endBalanceCents, march.savingsEndCents) shouldBe ((
+          before.savedCents,
+          before.endBalanceCents,
+          before.savingsEndCents,
+        ))
+      }
+    }
+  }
+
   "The baselines of the open period" - {
     "give the balance at its start for savings and investment accounts, and what was moved for an investment only" in {
       withDatabase(reportSeed) { (service, _, _) =>

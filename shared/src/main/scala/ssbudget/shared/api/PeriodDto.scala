@@ -33,6 +33,10 @@ final case class PeriodSummary(
     endBalanceCents: Option[Long], // spending balance at period end, from snapshots; None when nothing was recorded that early
     holdingEndCents: Option[Long], // what was on hold at period end; None when there is no holding account with a record
     topCategories: List[PeriodCategorySpend],
+    // The loans at the period's end (not in net worth): what was still owed, and the principal repaid and the interest paid in the period.
+    loansOwedEndCents: Option[Long] = None,
+    loansRepaidCents: Long = 0L,
+    loansInterestCents: Long = 0L,
 ) derives Codec.AsObject {
 
   /** What the bank says the period netted: money in minus money out. Positive = the balance grew. */
@@ -105,6 +109,7 @@ final case class PeriodDashboard(
     freeMoney: FreeMoneyHistory,
     settingsKnown: Boolean,
     historyStartedAt: Instant,
+    loans: List[LoanState] = Nil,
 ) derives Codec.AsObject
 
 /** The amount to move to savings in a period, in the primary currency. Zero removes the plan. */

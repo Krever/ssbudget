@@ -22,13 +22,16 @@ final class LoanService(repos: Repositories, clock: AppClock) {
   private type Result[A] = IO[Either[ApiError, A]]
 
   /** The open loans that have a figure on `day`, with the repaid principal and interest of the payments in `window`. */
-  def states(day: LocalDate, window: PeriodWindow): IO[List[LoanState]] =
+  def states(day: LocalDate, window: PeriodWindow): IO[List[LoanState]] = statesMany(List((day, window))).map(_.head)
+
+  /** [[states]] for many days at once (the Periods page asks for each period): the transactions, rates and loans are read once. */
+  def statesMany(points: List[(LocalDate, PeriodWindow)]): IO[List[List[LoanState]]] =
     for {
-      loans <- repos.loans.findAll
-      rows  <- outflows
+      loans <- repos.loans.findAll.map(_.filter(_.closedAt.isEmpty))
+      rows  <- if loans.isEmpty then IO.pure(Nil) else outflows
       rates <- RateTable.load(repos)
-      all   <- loans.filter(_.closedAt.isEmpty).traverse(loan => state(loan, day, window, paymentsOf(loan, rows, rates)))
-    } yield all.flatten
+      data  <- loans.traverse(l => (repos.loans.statements(l.id), repos.loans.rates(l.id)).mapN((s, r) => (l, s, r, paymentsOf(l, rows, rates))))
+    } yield points.map { case (day, window) => data.flatMap { case (l, s, r, p) => state(l, s, r, day, window, p) } }
 
   /** The loans today, with the payments of the current period (of the current month when no period is open). */
   def live: IO[List[LoanState]] =
@@ -101,26 +104,31 @@ final class LoanService(repos: Repositories, clock: AppClock) {
 
   def delete(id: LoanId): Result[Unit] = withLoan(id)(_ => repos.loans.deleteWithChildren(id).as(Right(())))
 
-  private def state(loan: Loan, day: LocalDate, window: PeriodWindow, pays: List[LoanMath.Payment]): IO[Option[LoanState]] =
-    (repos.loans.statements(loan.id), repos.loans.rates(loan.id)).mapN { (stmts, rates) =>
-      LoanMath.principalAt(day, stmts, rates, pays).map { case (principal, estimated) =>
-        val until     = window.closedOn.fold(day)(c => if c.minusDays(1).isBefore(day) then c.minusDays(1) else day)
-        val split     = LoanMath.split(window.firstDay, until, stmts, rates, pays)
-        val statement = stmts.filterNot(_.onDate.isAfter(day)).lastOption.orElse(stmts.headOption)
-        val rateNow   = rates.filterNot(_.validFrom.isAfter(day)).lastOption.orElse(rates.headOption).map(_.annualRateBp)
-        LoanState(
-          loan = loan,
-          principalCents = Some(principal),
-          estimated = estimated,
-          statement = statement,
-          rateBp = rateNow,
-          lastPaymentCents = pays.filterNot(_.day.isAfter(day)).lastOption.map(_.cents),
-          repaidCents = split.repaidCents,
-          interestCents = split.interestCents,
-          paymentsSinceStatement = statement.fold(0)(s => pays.count(p => p.day.isAfter(s.onDate) && !p.day.isAfter(day))),
-          paidOff = principal == 0L,
-        )
-      }
+  private def state(
+      loan: Loan,
+      stmts: List[LoanStatement],
+      rates: List[LoanRate],
+      day: LocalDate,
+      window: PeriodWindow,
+      pays: List[LoanMath.Payment],
+  ): Option[LoanState] =
+    LoanMath.principalAt(day, stmts, rates, pays).map { case (principal, estimated) =>
+      val until     = window.closedOn.fold(day)(c => if c.minusDays(1).isBefore(day) then c.minusDays(1) else day)
+      val split     = LoanMath.split(window.firstDay, until, stmts, rates, pays)
+      val statement = stmts.filterNot(_.onDate.isAfter(day)).lastOption.orElse(stmts.headOption)
+      val rateNow   = rates.filterNot(_.validFrom.isAfter(day)).lastOption.orElse(rates.headOption).map(_.annualRateBp)
+      LoanState(
+        loan = loan,
+        principalCents = Some(principal),
+        estimated = estimated,
+        statement = statement,
+        rateBp = rateNow,
+        lastPaymentCents = pays.filterNot(_.day.isAfter(day)).lastOption.map(_.cents),
+        repaidCents = split.repaidCents,
+        interestCents = split.interestCents,
+        paymentsSinceStatement = statement.fold(0)(s => pays.count(p => p.day.isAfter(s.onDate) && !p.day.isAfter(day))),
+        paidOff = principal == 0L,
+      )
     }
 
   private def outflows: IO[List[TransactionSearchRow]] =

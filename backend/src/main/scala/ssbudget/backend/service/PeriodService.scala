@@ -141,9 +141,13 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
       flows    <- periods.map(PeriodWindow.of(_).from).minOption.fold(IO.pure(List.empty[DailyFlow]))(repos.bankTransactions.dailyFlowsSince)
       uidIndex <- BalanceHistory.accountUidIndex(repos)
       timeline <- repos.settingsHistory.timeline
-    } yield periods.map { p =>
+      // The loans at the end of each period (its last day, or today for the open one), with the payments of its window. Not in net worth.
+      loans    <- new LoanService(repos, clock).statesMany(periods.map { p =>
+                    (p.endDate.fold(today)(PeriodWindow.lastLedgerDayBefore), PeriodWindow.of(p))
+                  })
+    } yield periods.zip(loans).map { case (p, periodLoans) =>
       // A closed period reads the roles and the transfer links of its end (the settings history); the open one, those of now.
-      PeriodWindow.of(p).until match {
+      val summary = PeriodWindow.of(p).until match {
         case Some(boundary) =>
           periodSummary(
             rates,
@@ -157,6 +161,11 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
           )(p)
         case None           => periodSummary(rates, accounts, cats, history, now, today, flows, uidIndex)(p)
       }
+      summary.copy(
+        loansOwedEndCents = Option.when(periodLoans.nonEmpty)(periodLoans.flatMap(_.principalCents).sum),
+        loansRepaidCents = periodLoans.map(_.repaidCents).sum,
+        loansInterestCents = periodLoans.map(_.interestCents).sum,
+      )
     }
 
   private def periodSummary(

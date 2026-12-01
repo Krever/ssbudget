@@ -122,7 +122,8 @@ class LoanServiceSpec extends RepositorySpec {
       after  <- new PeriodService(repos, clock).summaries(None)
       accts  <- repos.accounts.findAll
     } yield {
-      after shouldBe before
+      // Every figure of the period is the same; only its loan line (which is outside net worth) is new.
+      after.map(_.copy(loansOwedEndCents = None, loansRepaidCents = 0L, loansInterestCents = 0L)) shouldBe before
       accts.map(_.id.value) shouldBe List("a")
     }
   }
