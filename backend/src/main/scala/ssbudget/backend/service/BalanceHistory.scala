@@ -46,7 +46,12 @@ final case class BalanceHistory(
 
 object BalanceHistory {
 
-  /** All recorded balances and the full ledger of `accounts`. */
+  /** All recorded balances and the full ledger of `accounts`.
+    *
+    * The ledger of an ESTIMATED investment account (`Account.estimated`) is what was moved into it: the net of the transactions of its transfer
+    * categories, with the sign of "moved" (a deposit that leaves a spending account adds). Its records are its statements, so its balance on a day is
+    * its last statement carried forward by the deposits, and before the first statement carried back by them.
+    */
   def load(repos: Repositories, accounts: List[Account], clock: AppClock = AppClock.system): IO[BalanceHistory] =
     for {
       // One read for all accounts. The reports go back to the first period, so they need the full history.
@@ -54,7 +59,33 @@ object BalanceHistory {
       now      <- clock.now
       daily    <- repos.bankTransactions.dailyNetByAccount(Instant.EPOCH, now)
       uidIndex <- accountUidIndex(repos)
-    } yield BalanceHistory(snaps.view.mapValues(_.sortBy(_.recordedAt.toEpochMilli)).toMap, ledgerByAccount(daily, uidIndex))
+      moved    <- movedIntoEstimated(repos, accounts.filter(_.estimated))
+    } yield BalanceHistory(
+      snaps.view.mapValues(_.sortBy(_.recordedAt.toEpochMilli)).toMap,
+      ledgerByAccount(daily, uidIndex) ++ moved,
+    )
+
+  /** day -> what was moved into each estimated account on that day, in its currency. A flow in another currency is converted through the primary
+    * currency when the account is in the primary currency, and left out otherwise.
+    */
+  private def movedIntoEstimated(repos: Repositories, estimated: List[Account]): IO[Map[AccountId, Map[LocalDate, Long]]] =
+    if estimated.isEmpty then IO.pure(Map.empty)
+    else
+      for {
+        cats  <- repos.categories.findAll
+        flows <- repos.bankTransactions.dailyFlowsSince(Instant.EPOCH)
+        rates <- RateTable.load(repos)
+      } yield estimated.map { acc =>
+        val categories = cats.filter(_.transferAccount.contains(acc.id)).map(_.id).toSet
+        acc.id -> flows
+          .filter(f => f.category.exists(categories.contains))
+          .flatMap { f =>
+            val net = f.outflow - f.inflow
+            if f.currency == acc.currency then Some(f.day         -> net)
+            else Option.when(acc.currency == rates.primary)(f.day -> rates.convert(net, f.currency, f.day))
+          }
+          .groupMapReduce(_._1)(_._2)(_ + _)
+      }.toMap
 
   /** The balance at the end of `day`, from a record of that day or of an earlier one: the record, plus what the account moved on the days after the
     * record's day, to `day`. The record's own day counts as already in the record (a balance is read in the middle of a day, and a bank entry has a

@@ -76,9 +76,11 @@ final case class Account(
     name: String,
     currency: Currency,
     role: AccountRole,
-    balanceCents: Long,               // current balance
-    balanceSource: BalanceSource,     // Manual = user-editable; Bank/CardGroup = driven externally, read-only
+    balanceCents: Long,                // current balance
+    balanceSource: BalanceSource,      // Manual = user-editable; Bank/CardGroup = driven externally, read-only
     balanceUpdatedAt: Option[Instant], // when the balance was last set
+    // A manual investment account whose balance is its last record (a statement) plus what was moved into it since (BalanceHistory, AccountReads).
+    estimated: Boolean = false,
 ) derives Codec.AsObject {
   def balance: Money    = Money(balanceCents, currency)
   def isManual: Boolean = balanceSource == BalanceSource.Manual

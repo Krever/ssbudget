@@ -67,7 +67,7 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
     */
   def baselines: IO[List[AccountPeriodBaseline]] =
     for {
-      accounts  <- repos.accounts.findAll
+      accounts  <- new AccountReads(repos, clock).all
       periodOpt <- repos.periods.findCurrent
       cats      <- repos.categories.findAll
       today     <- clock.today
@@ -128,7 +128,7 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
     for {
       all      <- repos.periods.findAll
       periods   = all.sortBy(_.startDate.toEpochMilli).reverse.take(limitOpt.filter(_ > 0).getOrElse(periodSummaryDefaultCount).min(60))
-      accounts <- repos.accounts.findAll
+      accounts <- new AccountReads(repos, clock).all
       cats     <- repos.categories.findAll
       rates    <- RateTable.load(repos)
       // Every period needs each account's balance at two instants. The history of each account is read ONCE here, and the boundaries are resolved

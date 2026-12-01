@@ -90,4 +90,45 @@ class AccountService(repos: Repositories, clock: AppClock = AppClock.system) {
                 }
     } yield result
   }
+
+  /** A manual investment account with its first value, recorded at the end of `day` (a statement): no opening zero record. */
+  def createInvestment(name: String, currency: Currency, valueCents: Long, day: java.time.LocalDate): Result[Account] =
+    if name.trim.isEmpty then IO.pure(Left(ApiError.invalid("An account needs a name.")))
+    else {
+      val at      = endOf(day)
+      val account =
+        Account(AccountId(UUID.randomUUID().toString), name.trim, currency, AccountRole.Investment, valueCents, BalanceSource.Manual, Some(at))
+      // The account exists from the day of its first value: its type history and its first record both start there.
+      repos.accounts.createWithOpeningBalance(account, at).as(Right(account))
+    }
+
+  /** Marks a manual investment account estimated (its balance is its last statement plus what was moved into it since), or not. It needs a transfer
+    * category, which tells what is moved into it.
+    */
+  def setEstimated(id: AccountId, on: Boolean): Result[Account] =
+    repos.accounts.findById(id).flatMap {
+      case None                                              => IO.pure(Left(ApiError.notFound(s"Account not found: ${id.value}")))
+      case Some(a) if on && !a.isManual                      => IO.pure(Left(ApiError.invalid(s"${a.name} has its balance from a bank: it is not estimated")))
+      case Some(a) if on && a.role != AccountRole.Investment => IO.pure(Left(ApiError.invalid(s"${a.name} is not an investment account")))
+      case Some(a)                                           =>
+        repos.categories.findAll.flatMap { cats =>
+          if on && !cats.exists(_.transferAccount.contains(id)) then IO.pure(
+            Left(ApiError.invalid(s"${a.name} has no transfer category: link the category of its deposits first")),
+          )
+          else repos.accounts.setEstimated(id, on).as(Right(a.copy(estimated = on)))
+        }
+    }
+
+  /** The value of a manual investment account at the end of `day`, from a statement. */
+  def addStatement(id: AccountId, valueCents: Long, day: java.time.LocalDate): Result[Account] =
+    repos.accounts.findById(id).flatMap {
+      case None                                                       => IO.pure(Left(ApiError.notFound(s"Account not found: ${id.value}")))
+      case Some(a) if !a.isManual || a.role != AccountRole.Investment =>
+        IO.pure(Left(ApiError.invalid(s"${a.name} is not a manual investment account")))
+      case Some(a)                                                    =>
+        repos.accounts.setBalance(id, valueCents, BalanceSource.Manual, endOf(day)).as(Right(a.copy(balanceCents = valueCents)))
+    }
+
+  /** The last millisecond of a day: a statement is the value at the end of its day. */
+  private def endOf(day: java.time.LocalDate): java.time.Instant = PeriodWindow.startOf(day.plusDays(1)).minusMillis(1)
 }

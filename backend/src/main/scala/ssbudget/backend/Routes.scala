@@ -82,7 +82,7 @@ object Routes {
 
     val routes = List(
       // Accounts (spending + savings, unified)
-      read(Endpoints.accounts.list)(_ => repos.accounts.findAll),
+      read(Endpoints.accounts.list)(_ => new AccountReads(repos, clock).all),
       route(Endpoints.accounts.create)(accounts.create),
       route(Endpoints.accounts.update) { case (id, dto) => accounts.update(id, dto) },
       route(Endpoints.accounts.updateBalance) { case (id, dto) => accounts.updateBalance(id, dto) },

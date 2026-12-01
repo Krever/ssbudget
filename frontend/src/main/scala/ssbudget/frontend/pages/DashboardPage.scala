@@ -651,6 +651,10 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
           MoneyFormatter.formatBare(balance(a)),
           // The own currency of a foreign account: under the amount it explains.
           Option.when(a.currency != primary)(span(cls := "ledger-sub", MoneyFormatter.formatSimple(a.balance))),
+          // An estimated account: its last statement plus what was moved into it since.
+          Option.when(a.estimated)(
+            span(cls := "ledger-sub", a.balanceUpdatedAt.fold("est.")(t => s"est. · statement ${Formatting.formatDate(t)}")),
+          ),
         )
 
     def accountRow(a: Account, changeCell: HtmlElement): HtmlElement =

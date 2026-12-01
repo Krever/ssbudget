@@ -22,6 +22,9 @@ trait AccountRepository {
     * categories, so those become ordinary categories (with their settings history at `at`).
     */
   def update(account: Account, at: Instant): IO[Unit]
+
+  /** Marks a manual investment account estimated, or not (the rules are in `AccountService.setEstimated`). */
+  def setEstimated(id: AccountId, estimated: Boolean): IO[Unit]
   def delete(id: AccountId): IO[Unit]
   def existsWithCurrency(currency: Currency): IO[Boolean]
 
@@ -44,7 +47,7 @@ trait AccountRepository {
 
 class AccountRepositoryImpl(xa: Transactor[IO]) extends AccountRepository {
 
-  private val columns = fr"id, name, currency, role, balance_cents, balance_source, balance_updated_at"
+  private val columns = fr"id, name, currency, role, balance_cents, balance_source, balance_updated_at, estimated"
 
   override def create(account: Account, at: Instant): IO[Unit] = {
     (sql"""
@@ -69,6 +72,9 @@ class AccountRepositoryImpl(xa: Transactor[IO]) extends AccountRepository {
       (if account.role == AccountRole.Investment then ().pure[ConnectionIO] else CategoryRepositoryImpl.clearTransferAccountC(account.id, at)))
       .transact(xa)
   }
+
+  override def setEstimated(id: AccountId, estimated: Boolean): IO[Unit] =
+    sql"UPDATE accounts SET estimated = $estimated WHERE id = $id".update.run.transact(xa).void
 
   override def delete(id: AccountId): IO[Unit] =
     (SettingsHistory.deleteAccount(id) *> sql"DELETE FROM accounts WHERE id = $id".update.run).transact(xa).void
