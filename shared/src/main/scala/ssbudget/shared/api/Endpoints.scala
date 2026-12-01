@@ -263,6 +263,16 @@ object Endpoints {
         .errorOut(ApiError.output)
   }
 
+  object loans {
+
+    /** The open loans today, with the payments of the current period. */
+    val list: Secured[Unit, List[LoanState]] =
+      secureEndpoint.get.in("loans").out(jsonBody[List[LoanState]]).errorOut(ApiError.output)
+
+    val delete: Secured[LoanId, Unit] =
+      secureEndpoint.delete.in("loans" / path[LoanId]("id")).errorOut(ApiError.output)
+  }
+
   object tags {
     val list: Secured[Unit, List[TagSummary]] =
       secureEndpoint.get.in("tags").out(jsonBody[List[TagSummary]]).errorOut(ApiError.output)
@@ -693,6 +703,14 @@ object Endpoints {
           .in("transactions" / path[BankTransactionId]("id") / "tags" / path[TagId]("tagId"))
           .out(jsonBody[BankTransaction])
           .errorOut(ApiError.output)
+    }
+
+    object loans {
+      val list: Client[Unit, List[LoanState]] =
+        baseEndpoint.get.in("loans").out(jsonBody[List[LoanState]]).errorOut(ApiError.output)
+
+      val delete: Client[LoanId, Unit] =
+        baseEndpoint.delete.in("loans" / path[LoanId]("id")).errorOut(ApiError.output)
     }
 
     object tags {

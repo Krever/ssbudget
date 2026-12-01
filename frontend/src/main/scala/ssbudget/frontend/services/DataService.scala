@@ -117,6 +117,10 @@ trait DataService {
   /** Assign (or clear, when None) a transaction's category. Category spend feeds the budgets, so this also refreshes what they're computed from. */
   def setTransactionCategory(txId: BankTransactionId, categoryId: Option[CategoryId]): Future[Unit]
 
+  /** The open loans and what is still owed (not an account: in no sum of accounts). */
+  def loans: Signal[List[LoanState]]
+  def deleteLoan(id: LoanId): Future[Unit]
+
   def bankAccountBalance: Signal[Money] // only bank accounts, not savings
   def totalBalance: Signal[Money]       // all accounts including savings (AccountsPage bank-accounts card total)
 

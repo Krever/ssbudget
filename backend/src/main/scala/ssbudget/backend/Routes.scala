@@ -48,6 +48,7 @@ object Routes {
     val budgetSnapshots   = new BudgetSnapshotService(repos, clock)
     val periods           = new PeriodService(repos, clock)
     val archive           = new PeriodArchiveService(repos, categorySummaries, periods, clock)
+    val loans             = new LoanService(repos, clock)
     val accounts          = new AccountService(repos, clock)
     val categories        = new CategoryService(repos, categorySummaries, ruleEngine, clock)
     val details           = new TransactionDetails(repos)
@@ -134,6 +135,9 @@ object Routes {
       route(Endpoints.transactions.setNote) { case (id, dto) => transactions.setNote(id, dto) },
       route(Endpoints.transactions.addTag) { case (id, tagId) => tags.tagOne(id, tagId) },
       route(Endpoints.transactions.removeTag) { case (id, tagId) => tags.untagOne(id, tagId) },
+      // Loans
+      read(Endpoints.loans.list)(_ => loans.live),
+      route(Endpoints.loans.delete)(loans.delete),
       // Tags
       read(Endpoints.tags.list)(_ => tags.summaries),
       route(Endpoints.tags.create)(req => tags.create(req.name)),

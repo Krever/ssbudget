@@ -468,6 +468,8 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
             ),
           ),
           tbody(children <-- ledgerRows),
+          // Loans: what is still owed, in a group of their own. They are not accounts and are in no figure of the table or the strip.
+          tbody(children <-- loanRows),
         ),
         ledgerSummary(),
       ),
@@ -503,6 +505,91 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
           rows
         }
       }
+
+  private val openLoan      = Var(Option.empty[LoanId]) // the loan whose details are open
+  private val confirmLoanOf = Var(Option.empty[LoanId]) // the loan whose delete waits for a confirmation
+
+  /** The group of the loans: a heading with the total owed (added to nothing), a row for each loan with what is still owed ("est." when it is carried
+    * from a statement), and its details when it is open.
+    */
+  private def loanRows: Signal[List[HtmlElement]] =
+    dataService.loans.combineWith(openLoan.signal).combineWith(confirmLoanOf.signal).map { case (loans, open, confirm) =>
+      def money(cents: Long): String = MoneyFormatter.formatBare(cents)
+      def day(d: LocalDate): String  = Formatting.formatDate(d.atStartOfDay(ZoneOffset.UTC).toInstant)
+      if loans.isEmpty then Nil
+      else {
+        val heading = tr(
+          cls                     := "ledger-group",
+          dataAttr("group-total") := "loans",
+          td("Loans", span(cls := "ledger-count", "not in net worth")),
+          td(),
+          td(cls := "ledger-num", money(loans.flatMap(_.principalCents).sum)),
+        )
+        heading :: loans.flatMap { st =>
+          val id      = st.loan.id
+          val row     = tr(
+            cls              := "clickable",
+            dataAttr("loan") := id.value,
+            onClick --> { _ => openLoan.update(o => if o.contains(id) then None else Some(id)) },
+            td(st.loan.name, if st.paidOff then span(cls := "ledger-sub", "paid off") else emptyNode),
+            td(),
+            td(
+              cls := "ledger-num",
+              st.principalCents.map(money).getOrElse("—"),
+              if st.estimated then span(cls := "ledger-sub", st.statement.fold("est.")(s => s"est. · statement ${day(s.onDate)}")) else emptyNode,
+            ),
+          )
+          val details =
+            Option.when(open.contains(id))(
+              tr(
+                dataAttr("loan-details") := id.value,
+                td(
+                  colSpan := 3,
+                  cls     := "small text-muted",
+                  div(
+                    st.lastPaymentCents.fold("No payment yet")(c => s"Instalment ${money(c)}"),
+                    st.rateBp.fold("")(bp => f" · rate ${bp / 100.0}%.2f%%"),
+                    s" · this period: ${money(st.repaidCents)} repaid, ${money(st.interestCents)} interest",
+                  ),
+                  st.statement.map { s =>
+                    div(
+                      s"Last statement ${day(s.onDate)}: ${money(s.principalCents)}",
+                      s.estimateBeforeCents
+                        .fold("")(e => s" (the estimate was ${money(e)}, off by ${MoneyFormatter.formatSigned(e - s.principalCents)})"),
+                      s" · ${st.paymentsSinceStatement} payments since",
+                    )
+                  },
+                  if readOnly then emptyNode
+                  else if confirm.contains(id) then div(
+                    cls   := "mt-1 d-flex gap-2 align-items-center",
+                    span(s"Delete “${st.loan.name}”? Its rates and statements go with it."),
+                    button(
+                      tpe      := "button",
+                      cls      := "btn btn-sm btn-danger py-0",
+                      "Delete",
+                      onClick --> { _ =>
+                        dataService.deleteLoan(id).foreach(_ => Var.set(openLoan -> None, confirmLoanOf -> None))
+                      },
+                    ),
+                    button(tpe := "button", cls := "btn btn-sm btn-outline-secondary py-0", "Cancel", onClick --> { _ => confirmLoanOf.set(None) }),
+                  )
+                  else
+                    div(
+                      cls := "mt-1",
+                      button(
+                        tpe := "button",
+                        cls := "btn btn-sm btn-outline-danger py-0",
+                        "Delete loan",
+                        onClick --> { _ => confirmLoanOf.set(Some(id)) },
+                      ),
+                    ),
+                ),
+              ),
+            )
+          row :: details.toList
+        }
+      }
+    }
 
   // The rows of the open edit, and the accounts they were made for (see `ledgerRows`).
   private var editRows: Option[List[HtmlElement]]  = None

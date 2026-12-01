@@ -70,6 +70,7 @@ class ApiDataService(client: ApiClient)(implicit ec: ExecutionContext) extends D
     val currencySettingsFut = client.currencies.getSettings()
     val categorySummsFut    = client.categories.summaries()
     val baselinesFut        = client.savings.periodBaselines()
+    val loansFut            = client.loans.list()
     // Part of the first load, not an addition to it: the planned saving is counted down with the latest day of this record.
     val historyFut          = refreshFreeMoneyHistory()
 
@@ -80,6 +81,7 @@ class ApiDataService(client: ApiClient)(implicit ec: ExecutionContext) extends D
       currencySettings <- currencySettingsFut
       categorySumms    <- categorySummsFut
       baselines        <- baselinesFut
+      loans            <- loansFut
       _                <- historyFut
     } yield {
       accountsVar.set(accounts)
@@ -89,8 +91,16 @@ class ApiDataService(client: ApiClient)(implicit ec: ExecutionContext) extends D
       availableCurrenciesVar.set(currencySettings.availableCurrencies.map(c => (c.code, c.name)))
       categorySummariesVar.set(categorySumms)
       baselinesVar.set(baselines.map(b => b.accountId -> b).toMap)
+      loansVar.set(loans)
     }
   }
+
+  private val loansVar: Var[List[LoanState]] = Var(Nil)
+
+  override def loans: Signal[List[LoanState]] = loansVar.signal
+
+  override def deleteLoan(id: LoanId): Future[Unit] =
+    client.loans.delete(id).map(_ => loansVar.update(_.filterNot(_.loan.id == id)))
 
   // Raw signals
   override def accounts: Signal[List[Account]]                     = accountsVar.signal

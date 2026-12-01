@@ -96,6 +96,8 @@ class DataServiceSpec extends AnyFreeSpec with Matchers {
     def categoryPeriodTransactions(categoryId: CategoryId, limit: Int): Future[TransactionListResponse] = ???
     def uncategorizedTransactions(limit: Int): Future[TransactionListResponse]                          = ???
     def setTransactionCategory(txId: BankTransactionId, categoryId: Option[CategoryId]): Future[Unit]   = ???
+    def loans: Signal[List[LoanState]]                                                                  = Val(Nil)
+    def deleteLoan(id: LoanId): Future[Unit]                                                            = ???
   }
 
   private val owner                        = new ManualOwner

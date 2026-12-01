@@ -300,6 +300,18 @@ class ApiClient(implicit ec: ExecutionContext) {
     }
   }
 
+  object loans {
+    def list(): Future[List[LoanState]] = {
+      val request = interpreter.toRequest(Endpoints.client.loans.list, Some(baseUri))
+      send(request(())).map(handleResponse)
+    }
+
+    def delete(id: LoanId): Future[Unit] = {
+      val request = interpreter.toRequest(Endpoints.client.loans.delete, Some(baseUri))
+      send(request(id)).map(handleResponse)
+    }
+  }
+
   object tags {
     def list(): Future[List[TagSummary]] = {
       val request = interpreter.toRequest(Endpoints.client.tags.list, Some(baseUri))

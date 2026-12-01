@@ -1,0 +1,48 @@
+package ssbudget.e2e
+
+import cats.effect.unsafe.implicits.global
+import org.openqa.selenium.By
+import ssbudget.shared.model.*
+
+import java.time.temporal.ChronoUnit
+import java.time.{Instant, LocalDate, ZoneOffset}
+
+/** Loans on the Dashboard: a group of their own, outside net worth, each with what is still owed and its details on unfold. */
+class LoansSpec extends E2ESpec {
+
+  private def accounts = findCard("Accounts")
+
+  private def summary = driver.findElement(By.cssSelector(".ledger-summary"))
+
+  "A loan" should "show what is still owed, outside net worth, with its details on unfold, and go when deleted" in {
+    ensurePeriodExists()
+    openDashboard()
+    val netWorthBefore = summary.getText
+
+    // 100,000.00 at 6% on the statement day, 30 days ago; a payment of 1,000.00 ten days ago: 20 days of interest (328.77), so 671.23 off.
+    val today = LocalDate.now(ZoneOffset.UTC)
+    val loan  = Loan(LoanId("e2e-loan"), "E2E Mortgage", Currency.PLN, "E2ELOAN123", Instant.now(), None)
+    TestServers.repos.loans
+      .create(loan, LoanRate(today.minusDays(30), 600), LoanStatement(today.minusDays(30), 10000000L, None, None), Instant.now())
+      .unsafeRunSync()
+    TransactionSeed.addTransaction("BANK E2ELOAN123 RATA", -100000, bookedAt = Instant.now().minus(10, ChronoUnit.DAYS))
+
+    driver.navigate().refresh()
+    waitForPage("Dashboard")
+    textShouldAppear(accounts, "Loans")
+    textShouldAppear(accounts, "not in net worth")
+    val row = accounts.findElement(By.cssSelector("[data-loan='e2e-loan']"))
+    textShouldAppear(row, "99,328.77")
+    textShouldAppear(row, "est.")
+    summary.getText shouldBe netWorthBefore
+
+    row.click()
+    val details = accounts.findElement(By.cssSelector("[data-loan-details='e2e-loan']"))
+    textShouldAppear(details, "1,000.00")
+    textShouldAppear(details, "6.00%")
+
+    click(details, "Delete loan")
+    click(accounts.findElement(By.cssSelector("[data-loan-details='e2e-loan']")), "Delete")
+    eventually(withoutImplicitWait(accounts.findElements(By.cssSelector("[data-loan='e2e-loan']")).size) shouldBe 0)
+  }
+}
