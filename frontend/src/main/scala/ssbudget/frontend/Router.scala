@@ -24,19 +24,25 @@ object Router
             & param[String]("q").?
             & param[String]("tag").?),
         ),
+        Route[Page.PeriodDashboard, String](
+          encode = _.id,
+          decode = Page.PeriodDashboard(_),
+          pattern = root / "periods" / segment[String] / endOfSegments,
+        ),
         Route.static(Page.Analytics, root / "analytics" / endOfSegments),
         Route.static(Page.Settings, root / "settings" / endOfSegments),
       ),
       getPageTitle = {
-        case Page.Dashboard       => "SSBudget - Dashboard"
-        case Page.Accounts        => "SSBudget - Accounts"
-        case Page.Periods         => "SSBudget - Periods"
-        case Page.Banking         => "SSBudget - Bank Connections"
-        case Page.BankingCallback => "SSBudget - Connecting..."
-        case _: Page.Transactions => "SSBudget - Transactions"
-        case Page.Analytics       => "SSBudget - Analytics"
-        case Page.Settings        => "SSBudget - Settings"
-        case Page.NotFound        => "SSBudget - Not Found"
+        case Page.Dashboard          => "SSBudget - Dashboard"
+        case _: Page.PeriodDashboard => "SSBudget - Dashboard of a closed period"
+        case Page.Accounts           => "SSBudget - Accounts"
+        case Page.Periods            => "SSBudget - Periods"
+        case Page.Banking            => "SSBudget - Bank Connections"
+        case Page.BankingCallback    => "SSBudget - Connecting..."
+        case _: Page.Transactions    => "SSBudget - Transactions"
+        case Page.Analytics          => "SSBudget - Analytics"
+        case Page.Settings           => "SSBudget - Settings"
+        case Page.NotFound           => "SSBudget - Not Found"
       },
       // History state round-trips as JSON: the Transactions page carries filter arguments, so a bare path string no longer describes a page.
       serializePage = _.asJson.noSpaces,

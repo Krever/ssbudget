@@ -23,15 +23,16 @@ object Layout {
 
   private def renderPage(page: Page, apiClient: ApiClient): HtmlElement = {
     page match {
-      case Page.Dashboard       => DashboardPage()
-      case Page.Accounts        => AccountsPage()
-      case Page.Periods         => PeriodsPage(apiClient)
-      case Page.Banking         => BankingPage(apiClient)
-      case Page.BankingCallback => BankingCallbackPage(apiClient)
-      case t: Page.Transactions => TransactionsPage(apiClient, t)
-      case Page.Analytics       => AnalyticsPage(apiClient)
-      case Page.Settings        => SettingsPage(apiClient)
-      case Page.NotFound        => NotFoundPage()
+      case Page.Dashboard          => DashboardPage()
+      case Page.Accounts           => AccountsPage()
+      case Page.Periods            => PeriodsPage(apiClient)
+      case Page.Banking            => BankingPage(apiClient)
+      case Page.BankingCallback    => BankingCallbackPage(apiClient)
+      case t: Page.Transactions    => TransactionsPage(apiClient, t)
+      case Page.Analytics          => AnalyticsPage(apiClient)
+      case Page.Settings           => SettingsPage(apiClient)
+      case Page.NotFound           => NotFoundPage()
+      case p: Page.PeriodDashboard => PeriodDashboardPage(apiClient, ssbudget.shared.model.PeriodId(p.id))
     }
   }
 }

@@ -22,7 +22,15 @@ import scala.util.{Failure, Success}
   */
 object PlanCard {
 
-  private val dataService = DataService.instance
+  // One live instance, so that its state ("hide done") stays across visits, as before.
+  private lazy val live = new PlanCardView(DataService.instance, readOnly = false)
+
+  /** The Plan card of the live Dashboard, or of the Dashboard of a closed period (`readOnly`: no override, no Paid / Received, no drill-down). */
+  def apply(dataService: DataService, readOnly: Boolean): HtmlElement =
+    if readOnly then new PlanCardView(dataService, readOnly = true).render() else live.render()
+}
+
+final class PlanCardView(dataService: DataService, readOnly: Boolean) {
 
   private val hideDone          = Var(true)
   private val editingOverrideId = Var[Option[CategoryId]](None)
@@ -57,7 +65,7 @@ object PlanCard {
     val isDone: Boolean = remaining == 0
   }
 
-  def apply(): HtmlElement =
+  def render(): HtmlElement =
     div(
       cls := "card mb-3",
       // Transient state is cleared on every visit: a half-finished edit shouldn't resume, and a cached drill-down would be stale after recategorizing
@@ -159,14 +167,19 @@ object PlanCard {
 
   /** Name, plus the badges that say what kind of entry this is: its budget type, and `override` when the remaining amount was set by hand. */
   private def header(line: Line): HtmlElement = {
-    val s    = line.summary
-    val bt   = s.category.budgetType.getOrElse(CategoryBudgetType.Steady)
+    val s  = line.summary
+    val bt = s.category.budgetType.getOrElse(CategoryBudgetType.Steady)
     span(
-      cls   := "fw-semibold user-select-none",
-      cls   := "clickable",
-      title := "Show the transactions behind this spend",
-      onClick --> { _ => toggleBudgetExpansion(s.category.id) },
-      span(cls := "text-muted me-1", child.text <-- rowExpanded(s.category.id).map(if _ then "▾" else "▸")),
+      cls := "fw-semibold user-select-none",
+      // A closed period has no drill-down: the transaction list filters by the current or the previous period only.
+      if readOnly then emptyMod
+      else
+        List(
+          cls   := "clickable",
+          title := "Show the transactions behind this spend",
+          onClick --> { _ => toggleBudgetExpansion(s.category.id) },
+          span(cls := "text-muted me-1", child.text <-- rowExpanded(s.category.id).map(if _ then "▾" else "▸")),
+        ),
       s.category.name,
       span(cls := "badge text-bg-light text-muted ms-2", CategoryBudgetType.asString(bt)),
       if s.overrideRemainingCents.isDefined then span(
@@ -355,12 +368,14 @@ object PlanCard {
     val word          = if line.isIncome then "expected" else "reserved"
     val remainingText = if line.remaining == 0 then "" else s"$word ${money(line.remaining)}"
 
-    span(
-      cls   := "ledger-num plan-link",
-      title := "Set the remaining amount by hand for this period",
-      onClick --> { _ => editingOverrideId.set(Some(line.summary.category.id)) },
-      if remainingText.nonEmpty then remainingText else "set remaining",
-    )
+    if readOnly then span(cls := "ledger-num", remainingText)
+    else
+      span(
+        cls                   := "ledger-num plan-link",
+        title                 := "Set the remaining amount by hand for this period",
+        onClick --> { _ => editingOverrideId.set(Some(line.summary.category.id)) },
+        if remainingText.nonEmpty then remainingText else "set remaining",
+      )
   }
 
   /** The editor open on this entry, if any — narrowed and deduped per entry, so opening one doesn't re-render the rest of the list. */

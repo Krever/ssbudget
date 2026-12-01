@@ -167,6 +167,11 @@ class ApiClient(implicit ec: ExecutionContext) {
       val request = interpreter.toRequest(Endpoints.client.periods.freeMoneyHistory, Some(baseUri))
       send(request(())).map(handleResponse)
     }
+
+    def dashboard(id: PeriodId): Future[PeriodDashboard] = {
+      val request = interpreter.toRequest(Endpoints.client.periods.dashboard, Some(baseUri))
+      send(request(id)).map(handleResponse)
+    }
   }
 
   object banking {

@@ -17,11 +17,22 @@ import scala.util.{Failure, Success}
 /** The one working surface: the free-money headline, the arithmetic behind it, the balances it starts from, and the plan of everything still expected
   * to move. The period is deliberately reduced to a hairline strip: it frames the numbers but is never the thing you came here to read (its detail
   * and history live on the Periods page).
+  *
+  * The live Dashboard reads `DataService.instance`. The Dashboard of a closed period (`archive`) reads an `ArchivedDataService` with the same shapes,
+  * and shows no control that writes.
   */
 object DashboardPage {
 
-  private val dataService = DataService.instance
-  private val api         = new ApiClient()
+  // One live instance, so that its state (an open balance edit, the fold of the small accounts) stays across visits, as before.
+  private lazy val live = new DashboardView(DataService.instance, None)
+
+  def apply(): HtmlElement = live.render()
+}
+
+final class DashboardView(dataService: DataService, archive: Option[ssbudget.shared.api.PeriodDashboard]) {
+
+  private val readOnly = archive.isDefined
+  private val api      = new ApiClient()
 
   private val isEditingBalances = Var(false)
   private val editedBalances    = Var(Map.empty[AccountId, Long])
@@ -41,7 +52,7 @@ object DashboardPage {
       .combineWith(dataService.freeMoney)
       .map { case (history, periodOpt, free) =>
         periodOpt.map { period =>
-          val today  = DataService.today
+          val today  = dataService.today
           val stored = history.getOrElse(period.id, Nil)
           val now    = FreeMoneyPoint(
             today,
@@ -94,7 +105,7 @@ object DashboardPage {
         syncMessage.set(Some((false, s"Lost track of sync: ${ex.getMessage}")))
     }
 
-  def apply(): HtmlElement = {
+  def render(): HtmlElement = {
     div(
       cls := "container-fluid mt-3",
       // On each visit, load again when something changed elsewhere (a bank account was linked, a sync ended) or the data is old.
@@ -102,29 +113,56 @@ object DashboardPage {
       div(
         cls := "d-flex justify-content-between align-items-center mb-3",
         h4(cls := "mb-0", "Dashboard"),
-        div(
-          cls  := "btn-group btn-group-sm",
-          button(
-            cls := "btn btn-outline-secondary",
-            child.text <-- copyButtonText.signal,
-            onClick --> { _ => copySummaryToClipboard() },
+        if readOnly then emptyNode
+        else
+          div(
+            cls := "btn-group btn-group-sm",
+            button(
+              cls := "btn btn-outline-secondary",
+              child.text <-- copyButtonText.signal,
+              onClick --> { _ => copySummaryToClipboard() },
+            ),
+            button(
+              cls := "btn btn-outline-success",
+              "WhatsApp",
+              onClick --> { _ => shareViaWhatsApp() },
+            ),
           ),
-          button(
-            cls := "btn btn-outline-success",
-            "WhatsApp",
-            onClick --> { _ => shareViaWhatsApp() },
-          ),
-        ),
       ),
+      archive.map(archiveStrip).getOrElse(emptyNode),
       headlineCard(),
       div(
         cls := "row g-3",
         // Left: why the headline is what it is, and the balances behind it. Right: the plan — everything still expected to move.
         div(cls := "col-lg-5", freeMoneyCard(), accountsCard()),
-        div(cls := "col-lg-7", PlanCard()),
+        div(cls := "col-lg-7", PlanCard(dataService, readOnly)),
       ),
-      // Full width, below the two columns: triage rows are the one thing here that needs room for a bank description to stay readable.
-      TriageCard(api),
+      // Full width, below the two columns: triage rows are the one thing here that needs room for a bank description to stay readable. A closed
+      // period has no inbox: the inbox is of now.
+      if readOnly then emptyNode else TriageCard(api),
+    )
+  }
+
+  /** The strip of the Dashboard of a closed period: which period, that it is as at the end of its last day, and the way back to now. */
+  private def archiveStrip(d: ssbudget.shared.api.PeriodDashboard): HtmlElement = {
+    def day(date: LocalDate): String                 = Formatting.formatDate(date.atStartOfDay(ZoneOffset.UTC).toInstant)
+    div(
+      cls                 := "alert alert-secondary py-2 small mb-3",
+      dataAttr("archive") := d.period.id.value,
+      div(
+        cls := "d-flex flex-wrap justify-content-between gap-2",
+        span(
+          s"${Formatting.formatDate(d.period.startDate)} – ${day(d.lastDay)}, closed ${d.period.endDate.fold("")(Formatting.formatDate)}",
+          " · as at the end of the period",
+        ),
+        a(cls := "alert-link", Router.linkTo(Page.Dashboard), "← back to now"),
+      ),
+      if d.settingsKnown then emptyNode
+      else
+        div(
+          cls := "mt-1",
+          s"Budget settings from before ${Formatting.formatDate(d.historyStartedAt)} are not known: the oldest known settings are used.",
+        ),
     )
   }
 
@@ -170,16 +208,16 @@ object DashboardPage {
               div(
                 cls       := "progress-bar bg-secondary",
                 role      := "progressbar",
-                styleAttr := Formatting.progressWidth(period.elapsedFraction(DataService.today)),
+                styleAttr := Formatting.progressWidth(period.elapsedFraction(dataService.today)),
               ),
             ),
             div(
               cls := "d-flex justify-content-between small text-muted mt-1",
-              span(s"Period started ${Formatting.formatDate(period.startDate)} · day ${period.dayOfPeriod(DataService.today)}"),
+              span(s"Period started ${Formatting.formatDate(period.startDate)} · day ${period.dayOfPeriod(dataService.today)}"),
               a(
                 cls := "text-muted text-decoration-none",
                 Router.linkTo(Page.Periods),
-                s"${period.daysRemaining(DataService.today)} days left · periods →",
+                s"${period.daysRemaining(dataService.today)} days left · periods →",
               ),
             ),
           )
@@ -279,6 +317,11 @@ object DashboardPage {
     * is not an amount is ignored. The same amount can be typed on the Periods page.
     */
   private def plannedSavingControl(period: Period): HtmlElement =
+    // A closed period: the plan as it was, with no field.
+    if readOnly then span(if period.plannedSavingCents <= 0 then "none" else "plan")
+    else plannedSavingField(period)
+
+  private def plannedSavingField(period: Period): HtmlElement =
     span(
       child <-- editingPlannedSaving.signal.map {
         case false =>
@@ -360,45 +403,48 @@ object DashboardPage {
         div(
           cls := "d-flex align-items-baseline gap-2",
           span("Accounts"),
-          child.maybe <-- lastSyncedAt.map(_.map(t => small(cls := "text-muted", s"synced ${Formatting.formatDateTime(t)}"))),
+          if readOnly then emptyNode
+          else child.maybe <-- lastSyncedAt.map(_.map(t => small(cls := "text-muted", s"synced ${Formatting.formatDateTime(t)}"))),
         ),
-        div(
-          cls := "btn-group btn-group-sm",
-          button(
-            cls   := "btn btn-outline-primary py-0",
-            title := "Sync balances and import new transactions from all connected banks",
-            disabled <-- syncingBanks.signal,
-            child <-- syncingBanks.signal.map { syncing =>
-              if syncing then span(span(cls := "spinner-border spinner-border-sm me-1"), "Syncing...")
-              else span("Sync banks")
-            },
-            onClick --> { _ => syncBanks() },
-          ),
-          child <-- isEditingBalances.signal.map { isEditing =>
-            if isEditing then div(
-              cls   := "btn-group btn-group-sm",
-              Loading.actionButton(
-                "Save All",
-                () => saveAllBalances(),
-                "btn btn-success btn-sm py-0",
-              ),
-              button(
-                cls := "btn btn-secondary btn-sm py-0",
-                "Cancel",
-                onClick --> { _ =>
-                  isEditingBalances.set(false)
-                  editedBalances.set(Map.empty)
-                },
-              ),
-            )
-            else
-              button(
-                cls := "btn btn-sm btn-outline-primary py-0",
-                "Edit Balances",
-                onClick --> { _ => startEditingBalances() },
+        if readOnly then emptyNode
+        else
+          div(
+            cls := "btn-group btn-group-sm",
+            button(
+              cls   := "btn btn-outline-primary py-0",
+              title := "Sync balances and import new transactions from all connected banks",
+              disabled <-- syncingBanks.signal,
+              child <-- syncingBanks.signal.map { syncing =>
+                if syncing then span(span(cls := "spinner-border spinner-border-sm me-1"), "Syncing...")
+                else span("Sync banks")
+              },
+              onClick --> { _ => syncBanks() },
+            ),
+            child <-- isEditingBalances.signal.map { isEditing =>
+              if isEditing then div(
+                cls   := "btn-group btn-group-sm",
+                Loading.actionButton(
+                  "Save All",
+                  () => saveAllBalances(),
+                  "btn btn-success btn-sm py-0",
+                ),
+                button(
+                  cls := "btn btn-secondary btn-sm py-0",
+                  "Cancel",
+                  onClick --> { _ =>
+                    isEditingBalances.set(false)
+                    editedBalances.set(Map.empty)
+                  },
+                ),
               )
-          },
-        ),
+              else
+                button(
+                  cls := "btn btn-sm btn-outline-primary py-0",
+                  "Edit Balances",
+                  onClick --> { _ => startEditingBalances() },
+                )
+            },
+          ),
       ),
       div(
         cls := "card-body p-0",

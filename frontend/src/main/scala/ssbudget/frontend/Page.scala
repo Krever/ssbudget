@@ -14,6 +14,9 @@ object Page {
   case object Settings        extends Page
   case object NotFound        extends Page
 
+  /** The Dashboard of a closed period, as it was at the end of its last day (read-only). */
+  case class PeriodDashboard(id: String) extends Page
+
   /** Transactions page, with its filters as arguments so a filtered view can be linked to (the category-budget drill-down on the Dashboard) and
     * survives a reload. `None` means "whatever the page defaults to", so a bare `/transactions` keeps the defaults: all categories, all months, all
     * accounts, all tags, internal transfers hidden.

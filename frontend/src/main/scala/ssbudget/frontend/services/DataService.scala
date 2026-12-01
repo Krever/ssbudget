@@ -8,6 +8,10 @@ import java.time.{LocalDate, ZoneOffset}
 import scala.concurrent.Future
 
 trait DataService {
+
+  /** The day the figures are of: today for the live data, the last day of a closed period for its Dashboard (`ArchivedDataService`). */
+  def today: LocalDate = DataService.today
+
   // Loads all data from the server.
   def initialize(): Future[Unit]
 
@@ -120,11 +124,11 @@ trait DataService {
     * overdue state should be visible, not clamped away.
     */
   final def daysRemainingInPeriod: Signal[Int] =
-    currentPeriod.map(_.fold(0)(_.daysRemaining(DataService.today)))
+    currentPeriod.map(_.fold(0)(_.daysRemaining(today)))
 
   /** 0..1 through the current period (for pace markers), against the same expected end as [[daysRemainingInPeriod]]. Pinned to 1 once overrun. */
   final def periodElapsedFraction: Signal[Double] =
-    currentPeriod.map(_.fold(0.0)(_.elapsedFraction(DataService.today)))
+    currentPeriod.map(_.fold(0.0)(_.elapsedFraction(today)))
 
   /** Σ of the savings buckets, in the primary currency — the difference between [[bankAccountBalance]] (spendable) and [[totalBalance]]. */
   final def savingsBalance: Signal[Money] =

@@ -315,6 +315,13 @@ object PeriodsPage {
     val projection = Option.when(s.ongoing)(FreeMoneyTrend.project(s.period, points)).flatten
     div(
       cls := "p-3 bg-light",
+      // A closed period opens as the Dashboard it was at the end of its last day.
+      if s.ongoing then emptyNode
+      else
+        div(
+          cls := "mb-2 small",
+          a(Router.linkTo(Page.PeriodDashboard(s.period.id.value)), dataAttr("period-dashboard") := s.period.id.value, "Dashboard at the end →"),
+        ),
       // The second line is shown for a closed period too: it shows on which days the period went worse than its usual day.
       FreeMoneyChart(points, projection, FreeMoneyTrend.projectionHistory(s.period, points), s.currency, ChartKit.lightSurface).map { chart =>
         div(
