@@ -46,4 +46,6 @@ final case class LoanState(
     interestCents: Long,
     paymentsSinceStatement: Int,
     paidOff: Boolean,
+    // The principal in the primary currency at the rate of the day (the same as principalCents for a loan in the primary currency).
+    principalPrimaryCents: Option[Long] = None,
 ) derives Codec.AsObject

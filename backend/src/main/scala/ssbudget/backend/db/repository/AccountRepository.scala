@@ -31,6 +31,9 @@ trait AccountRepository {
   /** The single balance-write path: set the current balance + provenance and append a history snapshot, atomically. */
   def setBalance(id: AccountId, cents: Long, source: BalanceSource, at: Instant): IO[Unit]
 
+  /** A balance of a past moment (a statement): always in the history, and the current balance only when no later balance was set. ONE transaction. */
+  def recordBalance(id: AccountId, cents: Long, at: Instant): IO[Unit]
+
   /** Change only the provenance (e.g. reverting to Manual when a bank link is detached). */
   def setBalanceSource(id: AccountId, source: BalanceSource): IO[Unit]
 
@@ -84,6 +87,20 @@ class AccountRepositoryImpl(xa: Transactor[IO]) extends AccountRepository {
 
   private def findByIdC(id: AccountId): ConnectionIO[Option[Account]] =
     (fr"SELECT" ++ columns ++ fr"FROM accounts WHERE id = $id").query[Account].option
+
+  override def recordBalance(id: AccountId, cents: Long, at: Instant): IO[Unit] = {
+    val program = for {
+      _   <- sql"""UPDATE accounts SET balance_cents = $cents, balance_updated_at = $at
+                   WHERE id = $id AND (balance_updated_at IS NULL OR balance_updated_at <= $at)""".update.run
+      acc <- findByIdC(id)
+      _   <- acc.traverse { a =>
+               val snapId = BalanceSnapshotId(UUID.randomUUID().toString)
+               sql"""INSERT INTO balance_snapshots (id, account_id, amount, currency, recorded_at)
+                     VALUES ($snapId, $id, $cents, ${a.currency}, $at)""".update.run
+             }
+    } yield ()
+    program.transact(xa)
+  }
 
   override def setBalance(id: AccountId, cents: Long, source: BalanceSource, at: Instant): IO[Unit] = {
     val program = for {

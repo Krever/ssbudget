@@ -18,6 +18,15 @@ final class RateTable private (val primary: Currency, toPrimary: Map[Currency, R
     if currency == primary then cents
     else toPrimary.get(currency).fold(cents)(_.on(day).convert(Money(cents, currency)).amountCents)
 
+  /** From one currency to another at the rate of a day, through the primary currency. */
+  def convertTo(cents: Long, from: Currency, to: Currency, day: LocalDate): Long =
+    if from == to then cents
+    else {
+      val inPrimary = convert(cents, from, day)
+      if to == primary then inPrimary
+      else toPrimary.get(to).fold(inPrimary)(s => math.round(inPrimary.toDouble * 10000 / s.on(day).rate))
+    }
+
   /** The days that have a rate, oldest first, for each currency. */
   def days: Map[Currency, Seq[LocalDate]] = toPrimary.view.mapValues(_.days).toMap
 }

@@ -134,12 +134,8 @@ class CurrencyService(
                   }
     } yield count
 
-  /** The currencies other than `primary` that a figure converts: those of the accounts and those of the bank entries. */
-  private def currenciesInUse(primary: Currency): IO[Set[Currency]] =
-    for {
-      accounts <- repos.accounts.findAll
-      inLedger <- repos.bankTransactions.currenciesInUse
-    } yield (accounts.map(_.currency) ++ inLedger).toSet - primary
+  /** The currencies other than `primary` that a figure converts ([[DataHealth.currenciesInUse]]). */
+  private def currenciesInUse(primary: Currency): IO[Set[Currency]] = DataHealth.currenciesInUse(repos).map(_.toSet - primary)
 
   /** The earliest day that a figure can need a rate for: the start of the first period, the first recorded balance, the first bank entry. */
   private def firstDayOfRecord: IO[Option[LocalDate]] =

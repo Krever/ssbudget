@@ -77,4 +77,12 @@ class LoanMathSpec extends AnyFreeSpec with Matchers {
     val split = LoanMath.split(d("2026-02-01"), d("2026-02-28"), List(statement("2026-01-04", 10000000L)), six, List(pay("2026-02-04", 100000L)))
     split shouldBe LoanMath.Split(repaidCents = 49041L, interestCents = 50959L, count = 1)
   }
+
+  "after a statement between two payments, the next payment pays the interest since the last payment, not since the statement" in {
+    // 400,000.00 at 6%, paid on the 4th. 31 days of interest from 4 December is 2,038.36; the statement of 31 December does not cut that interval.
+    val p = List(pay("2026-12-04", 477000L), pay("2027-01-04", 477000L))
+    at("2027-01-04", List(statement("2026-12-31", 40000000L)), six, p) shouldBe Some((39726836L, true))
+    // The same when the statement of 31 December is a later statement.
+    at("2027-01-04", List(statement("2026-11-04", 40500000L), statement("2026-12-31", 40000000L)), six, p) shouldBe Some((39726836L, true))
+  }
 }

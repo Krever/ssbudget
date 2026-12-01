@@ -206,9 +206,13 @@ statistic ran over — with the lookback window shaded, so the window can be pic
   of "moved" (`BalanceHistory.load` gives it this ledger). Before the first statement it is carried back the same way. Every reader of a live
   balance asks `AccountReads`, which puts this figure in place of the stored one
 - So between statements its market result is zero, and a new statement puts the correction into the market result of its period
-- A statement is the value at the END of its day (`AccountService.addStatement`, a record at the last millisecond of the day).
-  `createInvestment` writes the first value as the one record: no opening zero
-- To be estimated an account must be manual, an investment, and have a transfer category (`AccountService.setEstimated`)
+- A statement is the value at the END of its day (`AccountService.addStatement`, a record at the last millisecond of the day). A statement of
+  an earlier day goes into the history and leaves the current balance; a day after today is refused. `createInvestment` writes the first
+  value as the one record: no opening zero
+- To be marked estimated an account must be manual, an investment, and have a transfer category (`AccountService.setEstimated`). The flag
+  counts only while it is a manual investment (`Account.isEstimated`): a later bank link or change of type ends it with no write
+- When it also has a ledger of its own, the transfers are added to that ledger, and a transfer that its own ledger holds is not counted twice
+  (the rule of "moved")
 
 ### Loans
 
@@ -220,11 +224,15 @@ decision: the properties that the loans paid for are not tracked either). Its in
   reads it, holds this text: usually the contract number), a nominal annual rate from a day on (`loan_rates`), and **statements**: the
   remaining principal at the end of a day (`loan_statements`)
 - Owed on a day = the last statement carried forward: interest actual/365 at the rate of each day, rounded at each payment, and each payment
-  repays the interest first. A statement includes the payments of its own day. Before the first statement the principal is carried back
+  repays the interest first. The interest of a payment is that of the whole interval since the payment before it, also when a statement falls
+  inside the interval (the statement corrects the principal only). A statement includes the payments of its own day. Before the first statement the principal is carried back
   through the payments; there is no figure before the first payment. A figure that is not a statement of that day is "est."
 - A new statement keeps what the app estimated for that day before (`estimateBeforeCents`), so the page shows how far off it was
 - The repaid principal and the interest of a period are split from its payments (`LoanMath.split`). The Periods page shows them with what was
   owed at the end; the Dashboard of a closed period has the Loans group of its last day
+- A loan in another currency shows in the primary currency at the rate of the day, with its own amount under it; its currency is a currency
+  in use (`DataHealth.currenciesInUse`), so its rates are fetched
+- A closed loan stays in the windows that began before it was closed: a period keeps its loans when one is paid off later
 - Set up over MCP from a statement (the prompt `set_up_from_statement`); in the app a loan can only be deleted
 
 `savingsPeriodChange` (current balance − balance at period start, at the rate of now) is reported on the Dashboard as information only;

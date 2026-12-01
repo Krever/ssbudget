@@ -84,4 +84,7 @@ final case class Account(
 ) derives Codec.AsObject {
   def balance: Money    = Money(balanceCents, currency)
   def isManual: Boolean = balanceSource == BalanceSource.Manual
+
+  /** The flag counts only while the account is a manual investment: a later bank link or change of type ends it, with no write. */
+  def isEstimated: Boolean = estimated && isManual && role == AccountRole.Investment
 }

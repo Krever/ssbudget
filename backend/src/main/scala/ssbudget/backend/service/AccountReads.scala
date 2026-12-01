@@ -11,12 +11,12 @@ final class AccountReads(repos: Repositories, clock: AppClock) {
 
   def all: IO[List[Account]] =
     repos.accounts.findAll.flatMap { accounts =>
-      if !accounts.exists(_.estimated) then IO.pure(accounts)
+      if !accounts.exists(_.isEstimated) then IO.pure(accounts)
       else
         for {
-          history   <- BalanceHistory.load(repos, accounts.filter(_.estimated), clock)
+          history   <- BalanceHistory.load(repos, accounts.filter(_.isEstimated), clock)
           today     <- clock.today
           endOfToday = PeriodWindow.startOf(today.plusDays(1))
-        } yield accounts.map(a => if a.estimated then history.asOf(a.id, endOfToday).fold(a)(b => a.copy(balanceCents = b)) else a)
+        } yield accounts.map(a => if a.isEstimated then history.asOf(a.id, endOfToday).fold(a)(b => a.copy(balanceCents = b)) else a)
     }
 }

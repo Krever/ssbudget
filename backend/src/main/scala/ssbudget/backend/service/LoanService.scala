@@ -24,14 +24,23 @@ final class LoanService(repos: Repositories, clock: AppClock) {
   /** The open loans that have a figure on `day`, with the repaid principal and interest of the payments in `window`. */
   def states(day: LocalDate, window: PeriodWindow): IO[List[LoanState]] = statesMany(List((day, window))).map(_.head)
 
-  /** [[states]] for many days at once (the Periods page asks for each period): the transactions, rates and loans are read once. */
+  /** [[states]] for many days at once (the Periods page asks for each period): the transactions, rates and loans are read once.
+    *
+    * A closed loan is in the windows that began before it was closed, so a period keeps its loans when one is paid off later.
+    */
   def statesMany(points: List[(LocalDate, PeriodWindow)]): IO[List[List[LoanState]]] =
     for {
-      loans <- repos.loans.findAll.map(_.filter(_.closedAt.isEmpty))
+      loans <- repos.loans.findAll
       rows  <- if loans.isEmpty then IO.pure(Nil) else outflows
       rates <- RateTable.load(repos)
       data  <- loans.traverse(l => (repos.loans.statements(l.id), repos.loans.rates(l.id)).mapN((s, r) => (l, s, r, paymentsOf(l, rows, rates))))
-    } yield points.map { case (day, window) => data.flatMap { case (l, s, r, p) => state(l, s, r, day, window, p) } }
+    } yield points.map { case (day, window) =>
+      data
+        .filter(_._1.closedAt.forall(_.isAfter(PeriodWindow.startOf(window.firstDay))))
+        .flatMap { case (l, s, r, p) =>
+          state(l, s, r, day, window, p).map(st => st.copy(principalPrimaryCents = st.principalCents.map(rates.convert(_, l.currency, day))))
+        }
+    }
 
   /** The loans today, with the payments of the current period (of the current month when no period is open). */
   def live: IO[List[LoanState]] =

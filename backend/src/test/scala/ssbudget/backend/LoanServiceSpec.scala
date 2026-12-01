@@ -95,13 +95,13 @@ class LoanServiceSpec extends RepositorySpec {
     }
   }
 
-  "a closed loan and a loan with no figure on the day are not listed; a bad request is refused" in {
+  "a loan closed before a window began and a loan with no figure on the day are not listed; a bad request is refused" in {
     (for {
       (_, s)  <- setup()
       loan    <- created(s)
       before  <- s.states(LocalDate.parse("2026-01-01"), window)
       _       <- s.update(loan.id, None, None, Some(true))
-      after   <- s.states(LocalDate.parse("2026-02-28"), window)
+      after   <- s.states(LocalDate.parse("2026-04-30"), PeriodWindow(LocalDate.parse("2026-04-01"), None))
       bad     <- s.create("", Currency.PLN, "1", -5, LocalDate.parse("2026-01-04"), 100L)
       unknown <- s.setRate(LoanId("nope"), LocalDate.parse("2026-01-01"), 500)
     } yield (before, after, bad.left.map(_.kind), unknown.left.map(_.kind))).asserting {
@@ -136,5 +136,33 @@ class LoanServiceSpec extends RepositorySpec {
       loans      <- repos.loans.findAll
       rates      <- repos.loans.rates(loan.id)
     } yield (deleted, loans, rates)).asserting(_ shouldBe ((Right(()), Nil, Nil)))
+  }
+
+  "a closed loan stays in the periods before it was closed, and leaves the ones after" in {
+    (for {
+      (_, s) <- setup(tx("p1", -100000L, "2026-02-04", "UG 25178769/2019"))
+      loan   <- created(s)
+      _      <- s.update(loan.id, None, None, closed = Some(true))
+      feb    <- s.states(LocalDate.parse("2026-02-28"), window)
+      april  <- s.states(LocalDate.parse("2026-04-30"), PeriodWindow(LocalDate.parse("2026-04-01"), Some(LocalDate.parse("2026-05-01"))))
+    } yield (feb, april)).asserting { case (feb, april) =>
+      feb.map(_.repaidCents) shouldBe List(49041L)
+      april shouldBe Nil
+    }
+  }
+
+  "a loan in another currency: its figure in the primary currency at the rate of the day, and its currency is in use" in {
+    (for {
+      (repos, s) <- setup()
+      _          <- s.create("CHF loan", Currency("CHF"), "CHFLOAN1", 0, LocalDate.parse("2026-01-04"), 1000000L)
+      none       <- ssbudget.backend.service.DataHealth.warnings(repos)
+      _          <- repos.exchangeRates.upsertAll(
+                      List(ExchangeRate(Currency("CHF"), Currency.PLN, 45000, LocalDate.parse("2026-02-27"), Instant.parse("2026-02-27T16:00:00Z"))),
+                    )
+      states     <- s.states(LocalDate.parse("2026-02-28"), window)
+    } yield (none, states)).asserting { case (none, states) =>
+      none.map(_.message).mkString should include("CHF")
+      states.map(st => (st.principalCents, st.principalPrimaryCents)) shouldBe List((Some(1000000L), Some(4500000L)))
+    }
   }
 }

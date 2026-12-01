@@ -14,11 +14,18 @@ object DataHealth {
     for {
       primaryOpt <- repos.currencySettings.findPrimary
       primary     = primaryOpt.map(_.code).getOrElse(Currency.PLN)
-      accounts   <- repos.accounts.findAll
-      inLedger   <- repos.bankTransactions.currenciesInUse
+      inUse      <- currenciesInUse(repos)
       rates      <- repos.exchangeRates.findLatestTo(primary)
       background <- BackgroundHealth.warnings
-    } yield missingRates(primary, accounts.map(_.currency) ++ inLedger, rates.map(_.fromCurrency).toSet) ++ background
+    } yield missingRates(primary, inUse, rates.map(_.fromCurrency).toSet) ++ background
+
+  /** The currencies that a figure converts: those of the accounts, of the bank entries and of the loans. */
+  def currenciesInUse(repos: Repositories): IO[List[Currency]] =
+    for {
+      accounts <- repos.accounts.findAll
+      inLedger <- repos.bankTransactions.currenciesInUse
+      loans    <- repos.loans.findAll
+    } yield (accounts.map(_.currency) ++ inLedger ++ loans.map(_.currency)).distinct
 
   /** A currency with no rate is counted 1 to 1 in every sum (see `BudgetQueries.primaryConverter`). */
   def missingRates(primary: Currency, inUse: List[Currency], withRate: Set[Currency]): List[DataWarning] =

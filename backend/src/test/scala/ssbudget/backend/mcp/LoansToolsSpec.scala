@@ -165,4 +165,28 @@ class LoansToolsSpec extends RepositorySpec {
       init.hcursor.downField("result").get[String]("instructions").toOption.get should include("set_up_from_statement")
     }
   }
+
+  "list_loans also lists a closed loan, so that it can be opened again" in {
+    for {
+      (_, app)  <- fixtures
+      (_, made) <- call(
+                     app,
+                     "create_loan",
+                     Json.obj(
+                       "name"              := "Mower",
+                       "currency"          := "PLN",
+                       "paymentText"       := "MOWER123",
+                       "annualRatePercent" := "0",
+                       "statementDate"     := "2025-01-04",
+                       "principal"         := "0",
+                     ),
+                   )
+      id         = made.hcursor.get[String]("id").toOption.get
+      _         <- call(app, "update_loan", Json.obj("loanId" := id, "closed" := true))
+      (_, list) <- call(app, "list_loans")
+    } yield {
+      val mower = list.asArray.get.find(_.hcursor.get[String]("id").contains(id))
+      mower.flatMap(_.hcursor.get[Boolean]("closed").toOption) shouldBe Some(true)
+    }
+  }
 }

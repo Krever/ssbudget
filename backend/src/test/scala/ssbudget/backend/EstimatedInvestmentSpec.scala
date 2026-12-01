@@ -1,6 +1,9 @@
 package ssbudget.backend
 
 import cats.effect.IO
+import cats.syntax.all.*
+import doobie.implicits.*
+import ssbudget.backend.db.DoobieMeta.given
 import ssbudget.backend.db.Repositories
 import ssbudget.backend.db.repository.RepositorySpec
 import ssbudget.backend.service.{AccountReads, AccountService, AppClock, PeriodService}
@@ -102,5 +105,46 @@ class EstimatedInvestmentSpec extends RepositorySpec {
       b <- accounts.setEstimated(savings.id, on = true)
       c <- accounts.setEstimated(bare.id, on = true)
     } yield List(a, b, c).map(_.isLeft) shouldBe List(true, true, true)
+  }
+
+  "an account is estimated only while it is manual and an investment" in {
+    val acc = Account(AccountId("a"), "A", Currency.PLN, AccountRole.Investment, 0L, BalanceSource.Manual, None, estimated = true)
+    acc.isEstimated shouldBe true
+    acc.copy(role = AccountRole.Savings).isEstimated shouldBe false
+    acc.copy(balanceSource = BalanceSource.Bank).isEstimated shouldBe false
+  }
+
+  "an estimated account with a ledger of its own: its own entries count, and a transfer seen on its own ledger is not counted twice" in {
+    (for {
+      (repos, _, acc) <- setup()
+      _               <- (sql"""INSERT INTO bank_connections (id, aspsp_name, aspsp_country, status, created_at)
+                                VALUES ('c', 'Broker', 'PL', 'active', '2026-01-01T00:00:00.000Z')""".update.run *>
+                           sql"""INSERT INTO bank_account_links (id, connection_id, eb_account_uid, link_target_kind, link_target_id)
+                                 VALUES ('l', 'c', 'uid-ikze', 'account', ${acc.id})""".update.run).transact(xa)
+      // A payout into the account, on its own ledger, and a deposit that the account's own ledger also sees (category of the transfer).
+      _               <- repos.bankTransactions.insertNew(deposit("own", "2026-02-20").copy(ebAccountUid = "uid-ikze", amountCents = 20000L, categoryId = None))
+      _               <- repos.bankTransactions.insertNew(deposit("own2", "2026-02-25").copy(ebAccountUid = "uid-ikze", amountCents = 50000L))
+      now             <- live(repos, acc.id)
+      summary         <- new PeriodService(repos, clock).summaries(None)
+    } yield (now, summary.head)).asserting { case (now, summary) =>
+      now shouldBe 670000L
+      summary.marketResultCents shouldBe 0L
+    }
+  }
+
+  "a statement of an earlier day goes into the history and leaves the current balance; a day after today is refused" in {
+    val repos    = Repositories.fromTransactor(xa)
+    val accounts = new AccountService(repos, clock)
+    (for {
+      acc    <- accounts.createInvestment("Fund", Currency.PLN, 700000L, LocalDate.parse("2026-02-28")).map(_.toOption.get)
+      _      <- accounts.addStatement(acc.id, 600000L, LocalDate.parse("2026-01-31"))
+      future <- accounts.addStatement(acc.id, 800000L, LocalDate.parse("2026-03-11"))
+      stored <- repos.accounts.findById(acc.id)
+      snaps  <- repos.balanceSnapshots.findByAccount(acc.id)
+    } yield (future, stored, snaps)).asserting { case (future, stored, snaps) =>
+      future.isLeft shouldBe true
+      stored.map(_.balanceCents) shouldBe Some(700000L)
+      snaps.map(_.amount).sorted shouldBe List(600000L, 700000L)
+    }
   }
 }

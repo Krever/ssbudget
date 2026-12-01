@@ -125,8 +125,14 @@ class AccountService(repos: Repositories, clock: AppClock = AppClock.system) {
       case None                                                       => IO.pure(Left(ApiError.notFound(s"Account not found: ${id.value}")))
       case Some(a) if !a.isManual || a.role != AccountRole.Investment =>
         IO.pure(Left(ApiError.invalid(s"${a.name} is not a manual investment account")))
-      case Some(a)                                                    =>
-        repos.accounts.setBalance(id, valueCents, BalanceSource.Manual, endOf(day)).as(Right(a.copy(balanceCents = valueCents)))
+      case Some(_)                                                    =>
+        clock.today.flatMap { today =>
+          // A statement of an earlier day goes into the history; it is the current balance only when no later one was set.
+          if day.isAfter(today) then IO.pure(Left(ApiError.invalid(s"A statement is of a past day, not of $day.")))
+          else
+            repos.accounts.recordBalance(id, valueCents, endOf(day)) *>
+              repos.accounts.findById(id).map(_.toRight(ApiError.notFound(s"Account not found: ${id.value}")))
+        }
     }
 
   /** The last millisecond of a day: a statement is the value at the end of its day. */

@@ -8,10 +8,11 @@ import java.time.temporal.ChronoUnit
 /** The remaining principal of a loan, from its statements, its rates and its payments.
   *
   * Interest accrues on the remaining principal at the rate in force on each day: principal × rate × days / 365 (actual/365). At each payment the
-  * interest since the last payment or statement is paid first (rounded to the cent); the rest of the payment lowers the principal (an overpayment
-  * needs nothing more). A statement is the principal at the END of its day: it holds the payments of that day. Before the first statement the
-  * principal is carried BACK through the payments: before = (after + payment) / (1 + rate × days / 365). There is no figure before the first payment,
-  * and none with no statement. The principal is never below zero.
+  * interest since the last payment is paid first (rounded to the cent); the rest of the payment lowers the principal (an overpayment needs nothing
+  * more). A statement corrects the principal but does not cut that interval: the bank charges the next payment the interest of the whole interval
+  * since the payment before it. Only when no payment is before it does the interval start at the statement. A statement is the principal at the END
+  * of its day: it holds the payments of that day. Before the first statement the principal is carried BACK through the payments: before = (after +
+  * payment) / (1 + rate × days / 365). There is no figure before the first payment, and none with no statement. The principal is never below zero.
   */
 object LoanMath {
 
@@ -66,16 +67,19 @@ object LoanMath {
         val events    = (pays.filter(_.day.isAfter(first.onDate)).map(Left(_)) ++ sorted.drop(1).map(Right(_)))
           .sortBy(e => (e.fold(_.day, _.onDate).toEpochDay, e.isRight))
         val start     = Step(first.onDate, None, 0L, first.principalCents, estimated = false)
+        // The day the interest of the next payment counts from: the last payment on or before the first statement, else the statement.
+        val lastPaid  = pays.filterNot(_.day.isAfter(first.onDate)).lastOption.fold(first.onDate)(_.day)
         val forward   = events
-          .foldLeft(List(start)) { (acc, e) =>
+          .foldLeft((List(start), lastPaid)) { case ((acc, paidOn), e) =>
             val last = acc.head
             e match {
-              case Right(s) => Step(s.onDate, None, 0L, s.principalCents, estimated = false) :: acc
+              case Right(s) => (Step(s.onDate, None, 0L, s.principalCents, estimated = false) :: acc, paidOn)
               case Left(p)  =>
-                val interest = math.min(math.round(last.principalCents * factor(last.day, p.day, rates)), p.cents)
-                Step(p.day, Some(p), interest, math.max(0L, last.principalCents - (p.cents - interest)), estimated = true) :: acc
+                val interest = math.min(math.round(last.principalCents * factor(paidOn, p.day, rates)), p.cents)
+                (Step(p.day, Some(p), interest, math.max(0L, last.principalCents - (p.cents - interest)), estimated = true) :: acc, p.day)
             }
           }
+          ._1
           .reverse
         (backSteps ++ forward, back ++ forward.filter(_.payment.isDefined))
     }

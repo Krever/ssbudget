@@ -142,9 +142,7 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
       uidIndex <- BalanceHistory.accountUidIndex(repos)
       timeline <- repos.settingsHistory.timeline
       // The loans at the end of each period (its last day, or today for the open one), with the payments of its window. Not in net worth.
-      loans    <- new LoanService(repos, clock).statesMany(periods.map { p =>
-                    (p.endDate.fold(today)(PeriodWindow.lastLedgerDayBefore), PeriodWindow.of(p))
-                  })
+      loans    <- new LoanService(repos, clock).statesMany(periods.map(p => (loanDay(p, today), PeriodWindow.of(p))))
     } yield periods.zip(loans).map { case (p, periodLoans) =>
       // A closed period reads the roles and the transfer links of its end (the settings history); the open one, those of now.
       val summary = PeriodWindow.of(p).until match {
@@ -162,11 +160,15 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
         case None           => periodSummary(rates, accounts, cats, history, now, today, flows, uidIndex)(p)
       }
       summary.copy(
-        loansOwedEndCents = Option.when(periodLoans.nonEmpty)(periodLoans.flatMap(_.principalCents).sum),
-        loansRepaidCents = periodLoans.map(_.repaidCents).sum,
-        loansInterestCents = periodLoans.map(_.interestCents).sum,
+        // In the primary currency: what was owed and the payments of the period, at the rate of the period's last day.
+        loansOwedEndCents = Option.when(periodLoans.nonEmpty)(periodLoans.flatMap(_.principalPrimaryCents).sum),
+        loansRepaidCents = periodLoans.map(l => rates.convert(l.repaidCents, l.loan.currency, loanDay(p, today))).sum,
+        loansInterestCents = periodLoans.map(l => rates.convert(l.interestCents, l.loan.currency, loanDay(p, today))).sum,
       )
     }
+
+  /** The day of a period's loans: its last day, or today for the open period. */
+  private def loanDay(p: Period, today: LocalDate): LocalDate = p.endDate.fold(today)(PeriodWindow.lastLedgerDayBefore)
 
   private def periodSummary(
       rates: RateTable,

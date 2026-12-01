@@ -33,10 +33,18 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
     McpTool(
       name = "list_loans",
       description = "The open loans: what is still owed (`owed`; `estimated` when carried from a statement through payments), the last statement, " +
-        "the rate in force, the last payment, and the principal repaid and the interest paid in the current period.",
+        "the rate in force, the last payment, and the principal repaid and the interest paid in the current period. A closed loan has `closed: true`.",
       inputSchema = schema()(),
       readOnly = true,
-      run = _ => loans.live.map(states => Right(states.map(stateJson).asJson)),
+      run = _ =>
+        for {
+          states <- loans.live
+          all    <- repos.loans.findAll
+        } yield {
+          // A closed loan that the current figures do not hold: its id and name, so that it can be opened again.
+          val closed = all.filter(l => l.closedAt.isDefined && !states.exists(_.loan.id == l.id))
+          Right((states.map(stateJson) ++ closed.map(l => Json.obj("id" := l.id, "name" := l.name, "closed" := true))).asJson)
+        },
     ),
     McpTool(
       name = "preview_loan_payments",
@@ -154,7 +162,7 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
           id  <- field(arg[AccountId](args, "accountId"))
           on  <- field(arg[Boolean](args, "estimated"))
           acc <- write(accounts.setEstimated(id, on))
-        } yield Json.obj("id" := acc.id, "estimated" := acc.estimated)).value,
+        } yield Json.obj("id" := acc.id, "estimated" := acc.isEstimated)).value,
     ),
     McpTool(
       name = "add_investment_statement",
@@ -257,6 +265,7 @@ object LoansTools {
         "interestThisPeriod"     := amount(s.interestCents),
         "statement"              := s.statement.map(st => Json.obj("date" := st.onDate.toString, "principal" := amount(st.principalCents))),
         "paymentsSinceStatement" := s.paymentsSinceStatement,
+        "closed"                 := s.loan.closedAt.isDefined,
       )
       .dropNullValues
 }
