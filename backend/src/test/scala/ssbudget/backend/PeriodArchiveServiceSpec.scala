@@ -153,4 +153,27 @@ class PeriodArchiveServiceSpec extends RepositorySpec {
       unknown <- s.dashboard(PeriodId("nope"))
     } yield (open.left.map(_.kind), unknown.left.map(_.kind))).asserting(_ shouldBe ((Left(ErrorKind.Invalid), Left(ErrorKind.NotFound))))
   }
+
+  "A role change after the period leaves the account in its old group" in {
+    (for {
+      (repos, s) <- setup()
+      _          <- repos.accounts.update(savings.copy(role = AccountRole.Spending), Instant.parse("2026-12-05T10:00:00Z"))
+      d          <- dashboard(s, "nov")
+    } yield d).asserting(_.accounts.find(_.id == savings.id).map(_.role) shouldBe Some(AccountRole.Savings))
+  }
+
+  "The savings figures of the archive are those of the period's row on the Periods page" in {
+    (for {
+      (repos, s) <- setup()
+      d          <- dashboard(s, "nov")
+      rows       <- new PeriodService(repos, clock).summaries(None)
+    } yield (d, rows.find(_.period.id == november.id).get)).asserting { case (d, row) =>
+      val held                               = d.accounts.filter(_.role == AccountRole.Savings)
+      def pln(a: Account, cents: Long): Long = if a.currency == Currency.PLN then cents else math.round(cents * d.rates(a.currency.code))
+      val baselines                          = d.baselines.map(b => b.accountId -> b.baseline.amountCents).toMap
+      // The end: 800.00 PLN and 100.00 EUR at 4.30. The change: 300.00 PLN on the PLN account, none on the EUR one.
+      held.map(a => pln(a, a.balanceCents)).sum shouldBe row.savingsEndCents.get
+      held.map(a => pln(a, a.balanceCents - baselines(a.id))).sum shouldBe row.savingsChangeCents
+    }
+  }
 }

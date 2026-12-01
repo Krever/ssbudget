@@ -18,11 +18,10 @@ import java.time.{Instant, LocalDate, ZoneOffset}
   *     the first view, because their start point is a balance that was MEASURED on the first day (with the paycheck in it), not the balance of the
   *     day before.
   *
-  * Known limit, by nature of the data: a balance that was recorded ON a boundary day, before the boundary instant, is taken as it is. It can already
-  * hold entries of that day, which the first view counts in the new period. For a savings account this moves nothing between figures (the two periods
-  * share that balance). For an investment account, a deposit made on that day before the balance was recorded lands in the market result of the two
-  * periods with opposite signs. To cut the balance by day too would be wrong for a manual account, whose balance the user types just before the
-  * period is closed.
+  * The balance is cut by day too (owner's decision, December 2026): a balance that was recorded ON a boundary day, even before the boundary instant,
+  * is of the next period, as the entries of that day are. So the end balance and the entries of a period stop at the same point. The cost: a balance
+  * typed (or written by a script) for a manual account on the close day, before the close, counts for the next period. To be the end value of the
+  * closing period, it must be recorded the day before. V38 moved the records that a script had written at the close instants.
   *
   * @param firstDay
   *   the day the period opened (UTC)

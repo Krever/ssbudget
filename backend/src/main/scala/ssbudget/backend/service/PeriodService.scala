@@ -166,8 +166,8 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
     val investment = accounts.filter(_.role == AccountRole.Investment)
     val holding    = accounts.filter(_.role == AccountRole.Holding)
 
-    // A balance at a period boundary: the recorded balance at or before that instant, and, before the first record of an account, that record
-    // carried back through the bank ledger (see [[BalanceHistory]]). So a period from before the balances were recorded shows what the bank
+    // A balance at a period boundary: the balance at the end of the day before it (the last record of that day or of an earlier one, carried
+    // forward by the ledger), and, before the first record of an account, that record carried back through the bank ledger (see [[BalanceHistory]]). So a period from before the balances were recorded shows what the bank
     // ledger says the accounts did, and not zero. A running period has no end: its "balance at the end" is the live balance.
     def balanceAt(acc: Account, at: Option[Instant]): Option[Long] =
       at.fold(Option(acc.balanceCents))(history.asOf(acc.id, _))

@@ -92,7 +92,8 @@ not compute a boundary of its own.
 The balance at a boundary is ALWAYS the balance at the end of the day before (`BalanceHistory.asOf`, owner's decision, December 2026):
 the last record of that day or of an earlier one, carried forward by the ledger. A record taken on the boundary day, even before the
 boundary, is of the next period. V38 moved the records that a script had written for a manual account at the close instants to the end
-of the day before, so that they stayed the end value of their period.
+of the day before, so that they stayed the end value of their period. So a manual balance typed on the close day, before the close,
+counts for the NEXT period: to be the end value of the closing period, type it the day before.
 
 ### The Dashboard of a closed period
 
@@ -100,8 +101,8 @@ A closed period opens from the Periods page ("Dashboard at the end →", `/perio
 last day**, read-only. It is rebuilt when it is opened (`PeriodArchiveService`, `GET /api/periods/{id}/dashboard`), not saved:
 
 - the budget settings of the categories and the roles of the accounts of that time come from the **settings history** (V39); a
-  category or an account made later is not in it. A period that ended before the history started (2026-12-01) uses the oldest known
-  settings, and the page says so;
+  category or an account made later is not in it. A period that ended before the history started (the moment V39 ran: on production
+  the deploy of December 2026) uses the oldest known settings, and the page says so;
 - the balances are those at the end of the last day, and the rates those of that day;
 - the transactions are read **as they are now** (owner's decision): a late booking or a later category correction counts;
 - the period's own data as stored: planned saving, overrides, the daily record.
