@@ -201,6 +201,32 @@ statistic ran over — with the lookback window shaded, so the window can be pic
   yet imported) lands in the market result
 - The `savings` term of the daily snapshots holds savings accounts only
 
+**Estimated investment accounts** (`Account.estimated`) - a manual investment account whose value is known only from statements (an IKZE)
+- Its balance is its last statement plus what was moved into it since: the net of the transactions of its transfer category, with the sign
+  of "moved" (`BalanceHistory.load` gives it this ledger). Before the first statement it is carried back the same way. Every reader of a live
+  balance asks `AccountReads`, which puts this figure in place of the stored one
+- So between statements its market result is zero, and a new statement puts the correction into the market result of its period
+- A statement is the value at the END of its day (`AccountService.addStatement`, a record at the last millisecond of the day).
+  `createInvestment` writes the first value as the one record: no opening zero
+- To be estimated an account must be manual, an investment, and have a transfer category (`AccountService.setEstimated`)
+
+### Loans
+
+A **loan** (`LoanService`, `LoanMath`) is what is still owed on a credit: shown on the Dashboard as a group of its own under the accounts,
+with "not in net worth". It is in NO sum of accounts: not net worth, free money, "Saved", the budgets or the daily record (owner's
+decision: the properties that the loans paid for are not tracked either). Its instalments stay ordinary spend of their category.
+
+- A loan has a name, a currency, a **payment text** (its instalments are the outflows that are not internal and whose text, as the search
+  reads it, holds this text: usually the contract number), a nominal annual rate from a day on (`loan_rates`), and **statements**: the
+  remaining principal at the end of a day (`loan_statements`)
+- Owed on a day = the last statement carried forward: interest actual/365 at the rate of each day, rounded at each payment, and each payment
+  repays the interest first. A statement includes the payments of its own day. Before the first statement the principal is carried back
+  through the payments; there is no figure before the first payment. A figure that is not a statement of that day is "est."
+- A new statement keeps what the app estimated for that day before (`estimateBeforeCents`), so the page shows how far off it was
+- The repaid principal and the interest of a period are split from its payments (`LoanMath.split`). The Periods page shows them with what was
+  owed at the end; the Dashboard of a closed period has the Loans group of its last day
+- Set up over MCP from a statement (the prompt `set_up_from_statement`); in the app a loan can only be deleted
+
 `savingsPeriodChange` (current balance − balance at period start, at the rate of now) is reported on the Dashboard as information only;
 it is not part of the free-money calculation. The Periods page shows the same change for each period. Both read the balance at a period boundary
 from `BalanceHistory`: the balance at the end of the day BEFORE the boundary (see Period boundary): the last record of that day or of an
@@ -313,6 +339,12 @@ Account (spending accounts and savings buckets, unified):
   - id, name, currency
   - role (spending|holding|savings|investment)
   - balanceCents, balanceSource (manual|bank|card_group), balanceUpdatedAt
+  - estimated                                -- a manual investment: last statement + what its transfer category moved since
+
+Loan (tables: loans, loan_rates, loan_statements; in no sum of accounts):
+  - id, name, currency, paymentText, createdAt, closedAt
+  - rate: (loanId, validFrom) -> annualRateBp
+  - statement: (loanId, onDate) -> principalCents (end of the day), note, estimateBeforeCents
 
 Category / CategoryBudgetOverride:
   - category: id, name, color
