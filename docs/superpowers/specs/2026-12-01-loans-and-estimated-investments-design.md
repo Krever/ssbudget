@@ -35,7 +35,6 @@ owner confirms them.
 
 - Loans are **not** in net worth (the properties that secure them are not tracked either), not in free money, not in "Saved", not in the budgets.
 - No property values.
-- No loans in the closed-period archive, and no loan history on the Periods page (later: the balance on any past date is computable the same way).
 - No payment schedules, no payoff projection, no co-payer accounting (the spouse's transfer stays ordinary income).
 - No change to how loan payments are budgeted: "Raty" stays a budget.
 
@@ -83,7 +82,10 @@ From the latest statement on or before the day asked for, going forward day by d
 - an overpayment needs no setting: the principal part is simply larger;
 - the result is never below zero; at zero the loan shows "paid off".
 
-A loan with no statement has no figure ("no statement yet"). Before its first statement there is no figure either (no carrying back).
+A loan with no statement has no figure ("no statement yet"). Before its first statement the principal is carried BACK through the payments and
+the rates (`before = (after + payment) / (1 + rate × days / 365)` at each payment), marked "est."; before its first matched payment there is no
+figure (the loan is not shown for that time). (The owner asked for loans in past periods, 2026-12-01; this replaces the first draft's "no carrying
+back".)
 
 `LoanService` holds this computation and the rules; the figures are tested with the owner's kind of data (a variable-rate mortgage, a fixed
 loan, a 0% instalment plan).
@@ -96,6 +98,14 @@ loan, a 0% instalment plan).
   payments of the period window, `PeriodWindow`), the last statement (date and amount) and how far the estimate was from it when it was recorded,
   the number of payments since, and "Delete loan" with an in-page confirmation.
 - The group's heading row has the total owed. It is not added to anything.
+
+### Past periods (owner's request, 2026-12-01)
+
+- **The Dashboard of a closed period** (the archive) has the Loans group too: each loan's principal at the end of the period's last day, and the
+  unfold with that period's repaid principal and interest. A loan with no figure then is not shown.
+- **The Periods page**: the expanded row of a period shows the loans at its end: total owed, and repaid principal and interest in the period
+  (one line; details per loan in the archive). Not a column, not in net worth or its chart.
+- The same computation as the live figure, asked for another day and another period window.
 
 ### Correcting
 
@@ -118,7 +128,8 @@ A rate change is a new `loan_rates` row from its day.
   statement. The market result of a period is then its change less what was moved: zero between statements, and the statement's correction when
   one arrives — as for a typed value today.
 - One function computes it (`EstimatedBalances` or an extension of `BalanceHistory`, builder's choice), and every reader of a live or past
-  balance of an account goes through it: the accounts list, the daily record, the Periods page, the archive. The Dashboard marks the balance of an
+  balance of an account goes through it: the accounts list, the daily record, the Periods page, the archive. (Today these read
+  `repos.accounts.findAll` in Routes, BudgetSnapshotService, PeriodService and PeriodArchiveService.) The Dashboard marks the balance of an
   estimated account "est." with the statement date.
 - The owner's IKZE: an investment account "IKZE" (manual, PLN, estimated), and a NEW category "IKZE" with a rule on the fund's name, as its
   transfer category (my call, from the builder check: "Inwestycje i oszczedzanie" holds other money). The rule applies to all past transfers too
