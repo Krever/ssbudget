@@ -120,7 +120,24 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
       // period, a page of 16 periods ran about 200 statements on the one database connection.
       flows    <- periods.map(PeriodWindow.of(_).from).minOption.fold(IO.pure(List.empty[DailyFlow]))(repos.bankTransactions.dailyFlowsSince)
       uidIndex <- BalanceHistory.accountUidIndex(repos)
-    } yield periods.map(periodSummary(rates, accounts, cats, history, now, today, flows, uidIndex))
+      timeline <- repos.settingsHistory.timeline
+    } yield periods.map { p =>
+      // A closed period reads the roles and the transfer links of its end (the settings history); the open one, those of now.
+      PeriodWindow.of(p).until match {
+        case Some(boundary) =>
+          periodSummary(
+            rates,
+            accounts.flatMap(timeline.accountAt(_, boundary)),
+            cats.flatMap(timeline.categoryAt(_, boundary)),
+            history,
+            now,
+            today,
+            flows,
+            uidIndex,
+          )(p)
+        case None           => periodSummary(rates, accounts, cats, history, now, today, flows, uidIndex)(p)
+      }
+    }
 
   private def periodSummary(
       rates: RateTable,

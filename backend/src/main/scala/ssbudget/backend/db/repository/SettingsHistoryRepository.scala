@@ -29,6 +29,31 @@ object CategorySettings {
     CategorySettings(category.budgetType, category.budget, category.billPayments, category.transferAccount)
 }
 
+/** All rows of the history, to resolve many instants in memory (the Periods page asks for each of its periods).
+  *
+  * An item with rows: its value at an instant is the latest row at or before it, and with no such row it did not exist then. An item with NO rows at
+  * all (written by a path that does not keep the history, or test data) counts as it is now at every instant.
+  */
+final case class SettingsTimeline(
+    categories: Map[CategoryId, List[(Instant, CategorySettings)]], // oldest first
+    roles: Map[AccountId, List[(Instant, AccountRole)]],            // oldest first
+) {
+
+  /** The category as it was at `at`, or None when it did not exist then. */
+  def categoryAt(category: Category, at: Instant): Option[Category] =
+    categories.get(category.id) match {
+      case None       => Some(category)
+      case Some(rows) => rows.findLast { case (from, _) => !from.isAfter(at) }.map { case (_, settings) => settings.applyTo(category) }
+    }
+
+  /** The account with its role at `at`, or None when it did not exist then. */
+  def accountAt(account: Account, at: Instant): Option[Account] =
+    roles.get(account.id) match {
+      case None       => Some(account)
+      case Some(rows) => rows.findLast { case (from, _) => !from.isAfter(at) }.map { case (_, role) => account.copy(role = role) }
+    }
+}
+
 /** The history of the settings of categories and of the roles of accounts (V39), for the Dashboard of a closed period. The rows are written by
   * [[CategoryRepository]] and [[AccountRepository]], in the transaction of each change (see [[SettingsHistory]]).
   */
@@ -42,6 +67,9 @@ trait SettingsHistoryRepository {
 
   /** When the history started (the migration). Before it, the oldest settings known stand for the settings of the time. */
   def startedAt: IO[Instant]
+
+  /** All rows, for many instants at once. */
+  def timeline: IO[SettingsTimeline]
 
   def categoryRowCount(id: CategoryId): IO[Int]
   def accountRowCount(id: AccountId): IO[Int]
@@ -69,6 +97,26 @@ class SettingsHistoryRepositoryImpl(xa: Transactor[IO]) extends SettingsHistoryR
       .to[List]
       .transact(xa)
       .map(_.toMap)
+
+  override def timeline: IO[SettingsTimeline] =
+    for {
+      cats  <- sql"""SELECT category_id, valid_from, budget_type, budget_method, budget_lookback_months, budget_fixed_cents, bill_payments,
+                            transfer_account_id
+                     FROM category_settings_history ORDER BY valid_from"""
+                 .query[(CategoryId, Instant, Option[CategoryBudgetType], CategoryBudgetMethod, Option[Int], Option[Long], Int, Option[AccountId])]
+                 .map { case (id, from, budgetType, method, lookback, fixed, payments, transfer) =>
+                   (id, from, CategorySettings(budgetType, CategoryBudget(method, lookback, fixed), payments, transfer))
+                 }
+                 .to[List]
+                 .transact(xa)
+      roles <- sql"SELECT account_id, valid_from, role FROM account_role_history ORDER BY valid_from"
+                 .query[(AccountId, Instant, AccountRole)]
+                 .to[List]
+                 .transact(xa)
+    } yield SettingsTimeline(
+      cats.groupMap(_._1)(row => (row._2, row._3)),
+      roles.groupMap(_._1)(row => (row._2, row._3)),
+    )
 
   override def startedAt: IO[Instant] =
     sql"SELECT started_at FROM settings_history_start".query[Instant].unique.transact(xa)

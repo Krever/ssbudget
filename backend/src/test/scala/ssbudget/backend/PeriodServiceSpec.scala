@@ -140,6 +140,25 @@ class PeriodServiceSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
     }
   }
 
+  "A role change after a period" - {
+    "does not move that period's figures: the Periods page reads the role of each period's end" in {
+      // The savings account of March became a spending account in May. March still saved 600 on it (30000 with the broker withdrawal).
+      val seed = for {
+        _ <- reportSeed
+        _ <- sql"""INSERT INTO account_role_history (account_id, valid_from, role) VALUES
+                    ('sav', '1970-01-01T00:00:00.000Z', 'savings'), ('sav', '2026-05-01T10:00:00.000Z', 'spending')""".update.run
+        _ <- sql"UPDATE accounts SET role = 'spending' WHERE id = 'sav'".update.run
+      } yield ()
+      withDatabase(seed) { (service, _, _) =>
+        service.summaries(None).asserting { all =>
+          val march = all.find(_.period.id == PeriodId("march")).get
+          march.savingsEndCents shouldBe Some(560000L)
+          march.savedCents shouldBe 30000L
+        }
+      }
+    }
+  }
+
   "The baselines of the open period" - {
     "give the balance at its start for savings and investment accounts, and what was moved for an investment only" in {
       withDatabase(reportSeed) { (service, _, _) =>
