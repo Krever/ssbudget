@@ -436,13 +436,15 @@ deploy needs no analytics config.
   token needs an `IdentityProof` (password or passkey), not only the session, because the token does not expire.
 - The session cookie does not open `/mcp`, a token does not open `/api`, and test mode has no effect on either rule. Requests with an
   `Origin` header are refused. With no tokens, no request passes.
-- The tool lists in `CategorizationTools`, `TaggingTools` and `LoansTools` (put together in `McpGuide`) are the FULL power of a token:
+- The tool lists in `CategorizationTools`, `TaggingTools`, `LoansTools` and `BudgetTools` (put together in `McpGuide`) are the FULL power of a token:
   read ANY transaction (no limit on the dates), categories, rules, tags, loans and all accounts with their balances; write categories, rules and tags (make, rename, put on,
   take off; a tag is deleted only in the app); make and change loans, their rates and statements; make manual investment accounts, mark
-  them estimated, record their statements, and link a category to an investment account. Nothing deletes a loan or an account or sets a
-  bank-fed balance. The owner decided the tag part on 2026-11-30, and the loans and investments part and the read of all accounts on 2026-12-01. Do not add a tool that
+  them estimated, record their statements, and link a category to an investment account; set the budget settings of a category and the
+  remaining amount of a budget in the current period (`BudgetTools`). Nothing deletes a loan, an account or a category, or sets a bank-fed
+  balance. The owner decided the tag part on 2026-11-30, the loans and investments part and the read of all accounts on 2026-12-01, and the
+  budget part on 2026-12-02. Do not add a tool that
   reads or writes something else without a decision on the security model.
-- The procedures (proposal → user confirms → apply) are the MCP prompts in `CategorizationGuide`, `TaggingGuide` and `LoansGuide`.
+- The procedures (proposal → user confirms → apply) are the MCP prompts in `CategorizationGuide`, `TaggingGuide`, `LoansGuide` and `BudgetGuide`.
   Tools and prompt change together.
 - `CategorizationService` holds the manual-category write and the rule create / update / delete, and their preview. One `RuleChange`
   value describes a rule change for both `previewChange` and `applyChange`, so a preview shows what the write does. The REST routes

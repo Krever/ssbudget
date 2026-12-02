@@ -161,7 +161,7 @@ class LoansToolsSpec extends RepositorySpec {
       init     <- send(app, rpc("initialize", Json.obj("protocolVersion" := "2025-03-26")))
     } yield {
       val names = json.hcursor.downField("result").downField("prompts").as[List[JsonObject]].toOption.get.flatMap(_("name")).flatMap(_.asString)
-      names.toSet shouldBe Set("categorize_transactions", "tag_transactions", "set_up_from_statement")
+      names.toSet shouldBe Set("categorize_transactions", "tag_transactions", "set_up_from_statement", "set_up_budget")
       init.hcursor.downField("result").get[String]("instructions").toOption.get should include("set_up_from_statement")
     }
   }

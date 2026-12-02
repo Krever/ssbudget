@@ -283,7 +283,7 @@ object LoansTools {
       .arg[String](args, name)
       .flatMap(t => Try(LocalDate.parse(t.trim)).toEither.leftMap(_ => s"Invalid `$name`: '$t' is not a day"))
 
-  private def cents(text: String): Either[String, Long] =
+  private[mcp] def cents(text: String): Either[String, Long] =
     Try((BigDecimal(text.trim.replace(",", ".")) * 100).setScale(0, BigDecimal.RoundingMode.HALF_UP).toLongExact).toEither.leftMap(_ =>
       s"'$text' is not an amount",
     )
@@ -292,7 +292,7 @@ object LoansTools {
     Try((BigDecimal(text.trim.replace(",", ".").stripSuffix("%")) * 100).setScale(0, BigDecimal.RoundingMode.HALF_UP).toIntExact).toEither
       .leftMap(_ => s"'$text' is not a rate in percent")
 
-  private def amount(cents: Long): String = BigDecimal(cents, 2).toString
+  private[mcp] def amount(cents: Long): String = BigDecimal(cents, 2).toString
 
   private val basisSchema = Json.obj("type" := "string", "enum" := List("monthly", "daily"))
 

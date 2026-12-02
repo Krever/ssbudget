@@ -290,7 +290,7 @@ class McpRoutesSpec extends RepositorySpec {
       } yield json.hcursor.downField("error").get[Int]("code") shouldBe Right(McpServer.MethodNotFound)
     }
 
-    "the token gives the categorization, tagging, loan and investment tools and no others" in {
+    "the token gives the categorization, tagging, loan, investment and budget tools and no others" in {
       for {
         (_, app) <- fixtures
         json     <- app.run(post(rpc("tools/list"), bearer())).flatMap(_.as[Json])
@@ -323,6 +323,9 @@ class McpRoutesSpec extends RepositorySpec {
           "set_investment_estimated",
           "add_investment_statement",
           "link_transfer_category",
+          "list_budgets",
+          "set_category_budget",
+          "set_budget_remaining",
         )
         val readOnly = tools.filter(_("annotations").flatMap(_.hcursor.get[Boolean]("readOnlyHint").toOption).contains(true))
         readOnly.flatMap(_("name")).flatMap(_.asString).toSet shouldBe Set(
@@ -335,6 +338,7 @@ class McpRoutesSpec extends RepositorySpec {
           "list_loans",
           "preview_loan_payments",
           "list_accounts",
+          "list_budgets",
         )
       }
     }

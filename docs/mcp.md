@@ -1,4 +1,4 @@
-# MCP server: categorization, tags, loans and investments
+# MCP server: categorization, tags, loans, investments and budgets
 
 The backend has an MCP endpoint at `/mcp`. An assistant (Claude Code, for example) uses it to categorize bank transactions with you:
 it reads a batch of uncategorized transactions, proposes rules and manual categories, waits for your confirmation, applies them, and
@@ -26,8 +26,9 @@ client that uses it loses access with its next request. Make one token for each 
 
 ## What the server gives
 
-Three prompts: `categorize_transactions` (`CategorizationGuide`), `tag_transactions` (`TaggingGuide`) and `set_up_from_statement` (`LoansGuide`:
-set up or update loans and estimated investments from a statement that you give). The server is put together in `McpGuide`.
+Four prompts: `categorize_transactions` (`CategorizationGuide`), `tag_transactions` (`TaggingGuide`), `set_up_from_statement` (`LoansGuide`:
+set up or update loans and estimated investments from a statement that you give) and `set_up_budget` (`BudgetGuide`: a planned spend or a
+planned income). The server is put together in `McpGuide`.
 
 | Tool                 | Writes | Function                                                                                   |
 |----------------------|--------|--------------------------------------------------------------------------------------------|
@@ -56,6 +57,9 @@ set up or update loans and estimated investments from a statement that you give)
 | `create_investment_account` | yes | A manual investment account with its first value and date                             |
 | `set_investment_estimated` | yes | Its balance = last statement + what was moved into it since                            |
 | `add_investment_statement` | yes | The value of a manual investment account at the end of a day                          |
+| `list_budgets`       | no     | Each category's budget settings, and this period's figures of a budget                      |
+| `set_category_budget` | yes   | Type (steady, bill, subscription, none), method (average, median, fixed amount + direction)  |
+| `set_budget_remaining` | yes  | What a budget still expects in the current period, by hand (0 = "Paid" / "Received")       |
 | `link_transfer_category` | yes | A category as the transfer category of an INVESTMENT account (`preview: true` writes nothing; `since` backdates the link and the account) |
 
 The category writes go through `CategorizationService`, and the tag writes through `TagService`: the same code as the web UI. A tag
@@ -80,7 +84,7 @@ The endpoint is a second door into an internet-facing app, so it is built to be 
   one line a minute at most, with the client address.
 - **No browser access.** A request with an `Origin` header is refused (the DNS-rebinding guard of the MCP specification), and there are
   no CORS headers. Because cookies are not read, a web page cannot use your login against this endpoint.
-- **Least privilege.** The token gives the twenty-six tools above and nothing else: no bank-fed balances, no periods, no database export or
+- **Least privilege.** The token gives the twenty-nine tools above and nothing else: no bank-fed balances, no periods, no database export or
   import, no reset, no category, tag, loan or account delete. The raw bank payload of a transaction (`rawJson`) is not returned.
 - **What a token can read and write** (the owner's decision of 2026-11-30, when tags came): it reads ANY transaction, of any date, with
   no limit on the range; it writes categories, rules and tags. The tags have no effect on the budgets or on free money.
@@ -88,6 +92,8 @@ The endpoint is a second door into an internet-facing app, so it is built to be 
   separately; reading all accounts on 2026-12-01): a token reads all accounts, makes and changes loans, their rates and statements; makes manual investment accounts, marks them estimated and records
   their statements; and links a category to an investment account. Loans are in no account sum. It cannot delete a loan or an account, or set a
   bank-fed balance.
+- **Budgets** (the owner's decision of 2026-12-02: "add missing tools to mcp", for a planned income): a token reads and sets the budget
+  settings of a category, and sets the remaining amount of a budget in the current period. It cannot delete a category.
 - **Database import.** An imported database brings its own `mcp_tokens` table: tokens of the imported file work, and the tokens
   that existed before are gone.
 - **Limits.** POST only, one JSON-RPC message per request, body at most 256 kB, at most 100 assignments or tag links per call, at most
