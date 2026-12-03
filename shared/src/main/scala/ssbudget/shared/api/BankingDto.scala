@@ -138,6 +138,10 @@ final case class CategorySummary(
     monthlyHistory: List[MonthlySpend] = Nil,
     currentPeriodOutflowCount: Int = 0,
     currentPeriodInflowCount: Int = 0,
+    // Net spend (primary currency) on each day of the current period, from its first day to the day of the figures, and the length of the period to
+    // its expected end: a Steady budget is smoothed over them (CategoryBudgetType.steadyRemaining). Empty: the plain Steady figure.
+    periodDailyCents: List[Long] = Nil,
+    periodDays: Int = 0,
 ) derives Codec.AsObject {
 
   /** Which way this category's money flows: `1` when it is spent, `-1` when it arrives (its net spend, and so its budget, is negative). This is the
@@ -165,14 +169,21 @@ final case class CategorySummary(
     */
   def remainingMagnitude(elapsed: Double): Long =
     overrideRemainingCents.map(_ * direction).getOrElse {
-      CategoryBudgetType.remaining(
-        category.budgetType.getOrElse(CategoryBudgetType.Steady),
+      val budgetType = category.budgetType.getOrElse(CategoryBudgetType.Steady)
+      if budgetType == CategoryBudgetType.Steady && periodDailyCents.nonEmpty && periodDays > 0 then CategoryBudgetType.steadyRemaining(
         expectedMagnitude,
-        movedMagnitude,
-        elapsed,
-        billPaymentsMade,
-        category.billPayments,
+        periodDailyCents.map(_ * direction),
+        periodDays,
       )
+      else
+        CategoryBudgetType.remaining(
+          category.budgetType.getOrElse(CategoryBudgetType.Steady),
+          expectedMagnitude,
+          movedMagnitude,
+          elapsed,
+          billPaymentsMade,
+          category.billPayments,
+        )
     }
 
   /** Money still expected to move in this category before the next paycheck, SIGNED: positive is still to be spent, negative is still to arrive. This

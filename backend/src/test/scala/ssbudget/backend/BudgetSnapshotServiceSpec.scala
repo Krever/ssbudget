@@ -9,7 +9,7 @@ import org.scalatest.freespec.AsyncFreeSpec
 import org.scalatest.matchers.should.Matchers
 import ssbudget.backend.db.DoobieMeta.given
 import ssbudget.backend.db.{Database, Repositories}
-import ssbudget.backend.service.{AppClock, BudgetSnapshotService}
+import ssbudget.backend.service.{AppClock, BudgetSnapshotService, CategorySummaryService}
 import ssbudget.shared.model.*
 
 import java.nio.file.Files
@@ -144,6 +144,31 @@ class BudgetSnapshotServiceSpec extends AsyncFreeSpec with AsyncIOSpec with Matc
           s.spendableCents shouldBe 85000L
           s.source shouldBe SnapshotSource.Live
           s.daysRemaining shouldBe Some(20) // the period opened 10 days ago and runs 30 days
+        }
+      }
+    }
+  }
+
+  "A Steady budget, smoothed over the days of the period" - {
+    // The fixture's budget as Steady: 1,000 PLN for the 30 days, 400 PLN (100 EUR) spent on day 2.
+    def steady(xa: Transactor[IO]): IO[Unit] = sql"UPDATE categories SET budget_type = 'steady' WHERE id = 'cat1'".update.run.transact(xa).void
+
+    "in the daily record: what it still expects on a day is the smoothed figure of the days up to it" in {
+      withFixture { (service, _, xa) =>
+        (steady(xa) *> freeOn(service, periodStart.plusDays(3))).asserting { s =>
+          s.budgetsToSpendCents shouldBe CategoryBudgetType.steadyRemaining(100000L, List(0L, 0L, 40000L, 0L), 30)
+          s.budgetsToSpendCents should not be 90000L // the plain figure: the remaining-time share, 27 of 30 days
+        }
+      }
+    }
+
+    "in the summaries of the Dashboard: the days of the period up to today, and the length of the period" in {
+      withFixture { (_, repos, xa) =>
+        (steady(xa) *> new CategorySummaryService(repos, AppClock.fixed(at(today, 15))).summaries).asserting { all =>
+          val s = all.find(_.category.id == CategoryId("cat1")).get
+          s.periodDays shouldBe 30
+          s.periodDailyCents shouldBe List(0L, 0L, 40000L) ++ List.fill(8)(0L)
+          s.remainingCents(10.0 / 30) shouldBe CategoryBudgetType.steadyRemaining(100000L, s.periodDailyCents, 30)
         }
       }
     }

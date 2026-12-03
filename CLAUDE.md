@@ -133,6 +133,13 @@ expects, for spend and for income. Two independent settings per category:
   diluted by a long window; interior gap months count as zero.
 - **Type** (`CategoryBudgetType`) spreads that figure over the period: Steady / Bill / Subscription, with a per-period manual
   override of what's remaining.
+- **Steady is smoothed** (`CategoryBudgetType.steadyRemaining`, December 2026): the plain figure (the remaining-time share of the budget)
+  moved free money with the day of each shop (up on the days without one, down by the whole shop on its day). The forecast of the period's
+  total (spent + still expected) is smoothed from day to day (weight 0.3 for a new day, growing to 1 at the period's end), so a change reaches
+  free money over about three days and the last day has the plain figure. It reads the category's net spend on each day of the period
+  (`CategorySummary.periodDailyCents`, `periodDays`), in the summaries and in the daily record. Chosen by a replay of the recorded periods: the
+  largest one-day move of free money halved (27% of the budget to 13%), the total movement fell by a third, the error against the real spend
+  went from 22% to 23% of the budget. A tolerance band, a curved pace and a pool did worse on that balance.
 
 ### Tags
 

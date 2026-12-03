@@ -392,6 +392,12 @@ class BudgetSnapshotService(repos: Repositories, clock: AppClock = AppClock.syst
         overrideRemainingCents = w.overrideOn(period.id, cat.id, day),
         currentPeriodOutflowCount = outflows,
         currentPeriodInflowCount = inflows,
+        periodDailyCents = Iterator
+          .iterate(periodStart)(_.plusDays(1))
+          .takeWhile(!_.isAfter(day))
+          .map(d => w.dailyByCat.getOrElse(cat.id, Map.empty).getOrElse(d, 0L))
+          .toList,
+        periodDays = java.time.temporal.ChronoUnit.DAYS.between(period.startDay, period.expectedEnd).toInt,
       ).remainingCents(elapsed)
     }
   }

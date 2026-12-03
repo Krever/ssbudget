@@ -53,6 +53,37 @@ object CategoryBudgetType {
     }
   }
 
+  /** The weight of a new day in the smoothed Steady figure ([[steadyRemaining]]): a change reaches free money over about three days. Chosen by a
+    * replay of the recorded periods (December 2026, the five Steady categories): against the plain figure it halved the largest one-day move of free
+    * money (27% of the budget to 13%) and cut its total day-to-day movement by a third, for an error against the real spend of the period of 23% of
+    * the budget instead of 22%. A tolerance band around the pace, a curved pace from history and a pool all did worse on that balance.
+    */
+  val SteadySmoothingWeight: Double = 0.3
+
+  /** What a Steady budget still expects, smoothed: the plain figure (the remaining-time share of the budget) moves free money with the day of each
+    * shop, up on the days without one and down by the whole shop on the day of it. Here the forecast of the period's total (spent so far + still
+    * expected) is smoothed from day to day, so a change reaches free money over a few days. The weight of the new day grows to 1 at the end of the
+    * period, so the last day has the plain figure and the period ends where it would have ended.
+    *
+    * `movedByDay` is what moved in the budget's direction on each day of the period, from its first day to the day of the figure (0 for a day with
+    * nothing); `periodDays` is the length of the period to its expected end. The elapsed share of day `i` is `i / periodDays`, as
+    * `Period.elapsedFraction` has it.
+    */
+  def steadyRemaining(budgetCents: Long, movedByDay: List[Long], periodDays: Int): Long = {
+    val budget = math.max(0L, budgetCents)
+    if movedByDay.isEmpty || periodDays <= 0 then budget
+    else {
+      val (spent, smoothed) = movedByDay.zipWithIndex.foldLeft((0L, 0.0)) { case ((spentBefore, previous), (moved, i)) =>
+        val spent    = spentBefore + moved
+        val elapsed  = math.min(1.0, i.toDouble / periodDays)
+        val forecast = spent + (1.0 - elapsed) * budget
+        val weight   = SteadySmoothingWeight + (1.0 - SteadySmoothingWeight) * math.pow(elapsed, 4)
+        (spent, if i == 0 then forecast else previous + weight * (forecast - previous))
+      }
+      math.max(0L, math.round(smoothed - spent))
+    }
+  }
+
   /** How many of a Bill's payments count as made, from the transactions that moved in the budget's direction. A payment only counts once the NET
     * movement is in that direction, so a payment refunded in the same period is no progress; any net movement counts as at least one payment.
     */

@@ -115,6 +115,8 @@ class CategorySummaryService(repos: Repositories, clock: AppClock = AppClock.sys
                        repos.bankTransactions.spendByCategoryBetween(from, to, includeInflows = true)
                      case None    => IO.pure(List.empty[CategoryAmount])
                    }
+      // The days of the current period, for the smoothed Steady figure: from its first day to the day of the figures.
+      dayRows   <- repos.bankTransactions.dailyNetSpendByCategory(periodStart, upTo.getOrElse(PeriodWindow.startOf(now.plusDays(1))))
       // Manual remaining-amount overrides apply to the current period only.
       overrides <- currentOpt.traverse(p => repos.categoryBudgetOverrides.findByPeriod(p.id)).map(_.getOrElse(Map.empty))
     } yield {
@@ -133,6 +135,15 @@ class CategorySummaryService(repos: Repositories, clock: AppClock = AppClock.sys
       val curByCat                                                    = sumByCat(curRows)
       val prevByCat                                                   = sumByCat(prevRows)
       val countsByCat                                                 = curCounts.map(c => c.category -> c).toMap
+      val firstDay                                                    = PeriodWindow.dayOf(periodStart)
+      val periodDays                                                  = currentOpt.fold(0)(p => java.time.temporal.ChronoUnit.DAYS.between(p.startDay, p.expectedEnd).toInt)
+      val dayByCat                                                    = dayRows
+        .groupBy(_.category)
+        .view
+        .mapValues(_.groupMapReduce(r => java.time.LocalDate.parse(r.day))(r => toPrimary(r.netCents, r.currency))(_ + _))
+        .toMap
+      val periodDayList                                               =
+        Iterator.iterate(firstDay)(_.plusDays(1)).takeWhile(!_.isAfter(now)).toList
       cats.map { cat =>
         val monthMap = byCatMonth.getOrElse(cat.id, Map.empty[String, Long])
         CategorySummary(
@@ -146,6 +157,8 @@ class CategorySummaryService(repos: Repositories, clock: AppClock = AppClock.sys
           monthlyHistory = cat.budget.chartSeries(monthMap, lastCompleteMonth),
           currentPeriodOutflowCount = countsByCat.get(cat.id).fold(0)(_.outflows),
           currentPeriodInflowCount = countsByCat.get(cat.id).fold(0)(_.inflows),
+          periodDailyCents = if currentOpt.isEmpty then Nil else periodDayList.map(d => dayByCat.get(cat.id).flatMap(_.get(d)).getOrElse(0L)),
+          periodDays = periodDays,
         )
       }
     }
