@@ -105,4 +105,36 @@ class LoanMathSpec extends AnyFreeSpec with Matchers {
     LoanMath.principalAt(d("2026-12-04"), s, r, p, terms) shouldBe Some((17866314L, true))
     LoanMath.split(d("2026-12-01"), d("2026-12-31"), s, r, p, terms) shouldBe LoanMath.Split(112583L, 152655L, 1)
   }
+
+  "two payments of the same amount on the same day, before the first statement, each have their own interval" in {
+    // The same money as one payment of 2,000.00 that day: the same principal before it and the same interest.
+    val s   = List(statement("2026-03-01", 1000000L))
+    val two = List(pay("2026-01-10", 100000L), pay("2026-02-10", 100000L), pay("2026-02-10", 100000L))
+    val one = List(pay("2026-01-10", 100000L), pay("2026-02-10", 200000L))
+    at("2026-01-31", s, six, two) shouldBe at("2026-01-31", s, six, one)
+    LoanMath.split(d("2026-02-01"), d("2026-02-28"), s, six, two).interestCents shouldBe
+      LoanMath.split(d("2026-02-01"), d("2026-02-28"), s, six, one).interestCents
+  }
+
+  "a final payment above what is owed repays only what was owed, and a payment after it repays nothing" in {
+    val s = List(statement("2026-01-01", 100000L))
+    val p = List(pay("2026-02-01", 150000L), pay("2026-03-01", 17525L))
+    at("2026-03-31", s, List(rate("2020-01-01", 0)), p) shouldBe Some((0L, true))
+    LoanMath.split(d("2026-02-01"), d("2026-02-28"), s, List(rate("2020-01-01", 0)), p) shouldBe LoanMath.Split(100000L, 0L, 1)
+    LoanMath.split(d("2026-03-01"), d("2026-03-31"), s, List(rate("2020-01-01", 0)), p) shouldBe LoanMath.Split(0L, 0L, 1)
+  }
+
+  "counting back, a payment smaller than its interest leaves the principal where it was, as counting forward does" in {
+    import ssbudget.shared.model.LoanInterestBasis
+    // 24% a year, monthly: 2% of 10,000.00 is 200.00 of interest, and the payment of 4 February is only 100.00.
+    val monthly = LoanMath.Terms(LoanInterestBasis.Monthly, 0L)
+    val s       = List(statement("2026-02-20", 1000000L))
+    val r       = List(rate("2020-01-01", 2400))
+    val p       = List(pay("2026-01-04", 100000L), pay("2026-02-04", 10000L))
+    LoanMath.principalAt(d("2026-01-04"), s, r, p, monthly) shouldBe Some((1000000L, true))
+    LoanMath.split(d("2026-02-01"), d("2026-02-28"), s, r, p, monthly) shouldBe LoanMath.Split(0L, 10000L, 1)
+    // Counting forward from the principal of 4 January gives the statement back.
+    LoanMath.principalAt(d("2026-02-04"), List(statement("2026-01-04", 1000000L)), r, List(pay("2026-02-04", 10000L)), monthly) shouldBe
+      Some((1000000L, true))
+  }
 }

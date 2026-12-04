@@ -16,6 +16,9 @@ import java.time.temporal.ChronoUnit
   *
   * [[Terms]] change two parts of the rule for one loan: the interest of a payment can be principal × rate / 12, whatever the days (`Monthly`, the
   * rule of the schedules of mBank), and a fixed charge of each payment can lower no principal (it counts as interest).
+  *
+  * A payment repays at most what is owed: the rest of a final overpayment is neither repaid nor interest. A payment that does not cover its interest
+  * is interest only, in both directions: the principal neither falls nor grows across it.
   */
 object LoanMath {
 
@@ -31,7 +34,16 @@ object LoanMath {
   }
 
   /** One step of the timeline: the principal at the end of `day`, after a payment or a statement of that day. */
-  final private case class Step(day: LocalDate, payment: Option[Payment], interestCents: Long, principalCents: Long, estimated: Boolean)
+  final private case class Step(
+      day: LocalDate,
+      payment: Option[Payment],
+      interestCents: Long,
+      principalCents: Long,
+      estimated: Boolean,
+      // What the payment lowered the principal by: at most what was owed, so a final overpayment and a payment after the loan is paid off do
+      // not count as repaid above it.
+      repaidCents: Long = 0L,
+  )
 
   /** The days of an interval when the first payment has no payment before it. */
   private val firstInterval = 30
@@ -54,7 +66,7 @@ object LoanMath {
       terms: Terms = Terms.Daily,
   ): Split = {
     val steps = timeline(statements, rates, payments, terms)._2.filter(s => !s.day.isBefore(from) && !s.day.isAfter(to))
-    Split(steps.map(s => s.payment.get.cents - s.interestCents).sum, steps.map(_.interestCents).sum, steps.size)
+    Split(steps.map(_.repaidCents).sum, steps.map(_.interestCents).sum, steps.size)
   }
 
   /** The interest of the interval from `from` (excluded) to `to` (included) as a part of the principal. Daily: the sum of rate / 365 over its days,
@@ -78,17 +90,20 @@ object LoanMath {
       case Nil                 => (Nil, Nil)
       case sorted @ first :: _ =>
         val pays      = payments.sortBy(_.day.toEpochDay)
-        val previous  = pays.zip(None :: pays.map(Some(_))).toMap // a payment -> the one before it
-        // Before the first statement: back from it, through the payments of its day and of the days before.
-        val back      = pays
-          .filterNot(_.day.isAfter(first.onDate))
-          .reverse
-          .foldLeft((first.principalCents, List.empty[Step])) { case ((after, acc), p) =>
-            val from   = previous.get(p).flatten.fold(p.day.minusDays(firstInterval))(_.day)
-            // after = before × (1 + factor) − (payment − charge), so:
-            val before = math.round((after + p.cents - terms.chargeCents) / (1 + factor(from, p.day, rates, terms.basis)))
+        val upToFirst = pays.filterNot(_.day.isAfter(first.onDate))
+        // Before the first statement: back from it, through the payments of its day and of the days before. The payment before each one is found
+        // by its place in the list, not by its value: two equal payments on one day are two payments.
+        val back      = upToFirst.zipWithIndex.reverse
+          .foldLeft((first.principalCents, List.empty[Step])) { case ((after, acc), (p, i)) =>
+            val from    = if i == 0 then p.day.minusDays(firstInterval) else upToFirst(i - 1).day
+            val f       = factor(from, p.day, rates, terms.basis)
+            // after = before × (1 + factor) − (payment − charge), so before = (after + payment − charge) / (1 + factor). But a payment that does
+            // not cover its interest leaves the principal where it was (counting forward caps the interest at the payment), so then before = after.
+            val covered = math.round(after * f) + terms.chargeCents < p.cents
+            val before  = if covered then math.round((after + p.cents - terms.chargeCents) / (1 + f)) else after
+            val repaid  = before - after
             // The step of the day BEFORE this payment's day holds `before`; the payment's own day holds `after`.
-            (before, Step(p.day, Some(p), p.cents - (before - after), after, estimated = true) :: acc)
+            (before, Step(p.day, Some(p), p.cents - repaid, after, estimated = true, repaidCents = repaid) :: acc)
           }
           ._2
         // A step of each payment day before the statement holds the principal after that payment; the statement's day itself is the statement.
@@ -107,7 +122,8 @@ object LoanMath {
               case Left(p)  =>
                 val interest =
                   math.min(math.round(last.principalCents * factor(paidOn, p.day, rates, terms.basis)) + terms.chargeCents, p.cents)
-                (Step(p.day, Some(p), interest, math.max(0L, last.principalCents - (p.cents - interest)), estimated = true) :: acc, p.day)
+                val after    = math.max(0L, last.principalCents - (p.cents - interest))
+                (Step(p.day, Some(p), interest, after, estimated = true, repaidCents = last.principalCents - after) :: acc, p.day)
             }
           }
           ._1
