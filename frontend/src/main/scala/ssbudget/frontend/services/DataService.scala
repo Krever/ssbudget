@@ -108,11 +108,12 @@ trait DataService {
     */
   def categoryPeriodTransactions(categoryId: CategoryId, limit: Int): Future[TransactionListResponse]
 
-  /** The transactions still waiting for a category, newest first — the triage backlog. Whole history, not just this period: an old transaction is no
-    * less uncategorized. Internal transfers are excluded, since they're never categorized. As above, `limit` caps the rows while `total` stays the
-    * full count.
+  /** The newest transactions of all categories, newest first (the Dashboard's "Recent transactions"); with `uncategorizedOnly`, only those still
+    * waiting for a category: the triage backlog. Whole history, not just this period: an old transaction is no less uncategorized. Internal transfers
+    * are excluded, as on the Transactions page by default; they are never categorized. As above, `limit` caps the rows while `total` stays the full
+    * count.
     */
-  def uncategorizedTransactions(limit: Int): Future[TransactionListResponse]
+  def recentTransactions(limit: Int, uncategorizedOnly: Boolean): Future[TransactionListResponse]
 
   /** Assign (or clear, when None) a transaction's category. Category spend feeds the budgets, so this also refreshes what they're computed from. */
   def setTransactionCategory(txId: BankTransactionId, categoryId: Option[CategoryId]): Future[Unit]

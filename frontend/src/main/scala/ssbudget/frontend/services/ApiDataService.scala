@@ -165,11 +165,11 @@ class ApiDataService(client: ApiClient)(implicit ec: ExecutionContext) extends D
       q = None,
     )
 
-  override def uncategorizedTransactions(limit: Int): Future[TransactionListResponse] =
+  override def recentTransactions(limit: Int, uncategorizedOnly: Boolean): Future[TransactionListResponse] =
     client.transactions.query(
       accountUid = None,
       month = None,        // the backlog is whatever was never categorized, whenever it was booked
-      category = Some(CategoryFilter.Uncategorized),
+      category = Some(if uncategorizedOnly then CategoryFilter.Uncategorized else CategoryFilter.All),
       hideInternal = true, // own-account transfers are never categorized, so they aren't a backlog
       sort = "date",
       asc = false,

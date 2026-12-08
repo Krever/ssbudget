@@ -72,7 +72,7 @@ class PeriodArchiveSpec extends E2ESpec {
     withoutImplicitWait(driver.findElements(By.xpath("//button[contains(.,'Delete loan')]")).size) shouldBe 0
     withoutImplicitWait {
       driver.findElements(By.xpath("//button[contains(.,'Edit Balances')]")).size shouldBe 0
-      driver.findElements(By.xpath("//span[text()='To categorize']")).size shouldBe 0
+      driver.findElements(By.xpath("//span[text()='Recent transactions']")).size shouldBe 0
     }
   }
 

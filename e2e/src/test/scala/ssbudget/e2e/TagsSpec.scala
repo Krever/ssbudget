@@ -11,7 +11,7 @@ class TagsSpec extends E2ESpec {
 
   private def tagsCard: WebElement = driver.findElement(By.cssSelector("[data-card='tags']"))
 
-  private def triageCard: WebElement = findCard("To categorize")
+  private def triageCard: WebElement = findCard("Recent transactions")
 
   private def txRow(scope: WebElement, text: String): WebElement =
     scope.findElement(By.xpath(s".//tbody/tr[contains(.,'$text')]"))

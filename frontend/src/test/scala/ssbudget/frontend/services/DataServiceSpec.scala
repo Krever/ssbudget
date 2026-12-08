@@ -94,7 +94,7 @@ class DataServiceSpec extends AnyFreeSpec with Matchers {
     def setCategoryBudgetOverride(categoryId: CategoryId, remainingCents: Long): Future[Unit]           = ???
     def clearCategoryBudgetOverride(categoryId: CategoryId): Future[Unit]                               = ???
     def categoryPeriodTransactions(categoryId: CategoryId, limit: Int): Future[TransactionListResponse] = ???
-    def uncategorizedTransactions(limit: Int): Future[TransactionListResponse]                          = ???
+    def recentTransactions(limit: Int, uncategorizedOnly: Boolean): Future[TransactionListResponse]     = ???
     def setTransactionCategory(txId: BankTransactionId, categoryId: Option[CategoryId]): Future[Unit]   = ???
     def loans: Signal[List[LoanState]]                                                                  = Val(Nil)
     def deleteLoan(id: LoanId): Future[Unit]                                                            = ???

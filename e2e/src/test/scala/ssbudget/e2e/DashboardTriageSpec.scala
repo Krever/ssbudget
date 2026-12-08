@@ -4,10 +4,19 @@ import cats.effect.unsafe.implicits.global
 import org.openqa.selenium.By
 import ssbudget.shared.model.{BankTransactionId, CategoryId}
 
-/** The Dashboard's inbox ("To categorize"): the uncategorized transactions, up to fifty, with the tools of the Transactions page. */
+/** The Dashboard's "Recent transactions": the newest transactions, up to fifty, with the tools of the Transactions page. Its switch "Uncategorized
+  * only" shows the backlog.
+  */
 class DashboardTriageSpec extends E2ESpec {
 
-  private def triageCard = findCard("To categorize")
+  private def triageCard = findCard("Recent transactions")
+
+  /** Turn the switch to `on`, and wait for the rows of that state: the label is there in both, so wait for the card to show `expect`. */
+  private def uncategorizedOnly(on: Boolean, expect: String): Unit = {
+    val switch = triageCard.findElement(By.id("onlyUncategorized"))
+    if switch.isSelected != on then switch.click()
+    textShouldAppear(triageCard, expect)
+  }
 
   private def pageBody = driver.findElement(By.tagName("body"))
 
@@ -23,6 +32,7 @@ class DashboardTriageSpec extends E2ESpec {
     val tx         = TransactionSeed.addTransaction("Kebab Triage E2E", -3500)
 
     openDashboard()
+    uncategorizedOnly(on = true, "Kebab Triage E2E")
     rowShouldExist(triageCard, "Kebab Triage E2E")
 
     // Pick a category from the row's combobox — the row leaves the backlog, so it leaves the card.
@@ -32,12 +42,42 @@ class DashboardTriageSpec extends E2ESpec {
     categoryShouldBe(tx.id, categoryId)
   }
 
+  it should "show categorized transactions too, keep a row that gets a category, and hide them with the switch" in {
+    ensurePeriodExists()
+    val categoryId = TransactionSeed.addCategory("Recent Shop E2E")
+    TransactionSeed.addTransaction(
+      "Bakery Recent E2E",
+      -900,
+      categoryId = Some(categoryId),
+      categorySource = Some(ssbudget.shared.model.CategorySource.Manual),
+    )
+    val open       = TransactionSeed.addTransaction("Kiosk Recent E2E", -400)
+
+    openDashboard()
+    // Off: the newest of all categories, the categorized one too.
+    rowShouldExist(triageCard, "Bakery Recent E2E")
+    rowShouldExist(triageCard, "Kiosk Recent E2E")
+
+    // A category does not take the row away while the switch is off.
+    pickCategory(triageCard.findElement(By.xpath(".//tr[contains(.,'Kiosk Recent E2E')]")), "Recent Shop E2E")
+    categoryShouldBe(open.id, categoryId)
+    rowShouldExist(triageCard, "Kiosk Recent E2E")
+
+    // On: only the backlog, so both rows go.
+    TransactionSeed.addTransaction("Waiting Recent E2E", -300)
+    driver.navigate().refresh()
+    uncategorizedOnly(on = true, "Waiting Recent E2E")
+    textShouldDisappear(triageCard, "Bakery Recent E2E")
+    textShouldDisappear(triageCard, "Kiosk Recent E2E")
+  }
+
   it should "seed a categorization rule from a row" in {
     ensurePeriodExists()
     val categoryId = TransactionSeed.addCategory("Triage Fuel E2E")
     val tx         = TransactionSeed.addTransaction("Orlen Triage E2E", -18000)
 
     openDashboard()
+    uncategorizedOnly(on = true, "Orlen Triage E2E")
     click(triageCard.findElement(By.xpath(".//tr[contains(.,'Orlen Triage E2E')]")), "+ rule")
 
     // The modal opens seeded from the row; give it a category and save — the rule categorizes the transaction it came from.
@@ -97,7 +137,7 @@ class DashboardTriageSpec extends E2ESpec {
     (backlog + 1 to 51).foreach(i => TransactionSeed.addTransaction(s"Flood Triage E2E $i", -1000))
 
     openDashboard()
-    textShouldAppear(triageCard, "1 more on the Transactions page")
+    uncategorizedOnly(on = true, "1 more on the Transactions page")
     // Fifty rows make a long page. Bootstrap scrolls smoothly, so the scroll that a click makes is not done when the click comes: scroll at once
     // to the link first.
     eventually {
@@ -127,6 +167,6 @@ class DashboardTriageSpec extends E2ESpec {
     backlog.foreach(t => repos.bankTransactions.setCategory(t.id, Some(categoryId)).unsafeRunSync())
 
     openDashboard()
-    textShouldAppear(triageCard, "Nothing to categorize")
+    uncategorizedOnly(on = true, "Nothing to categorize")
   }
 }

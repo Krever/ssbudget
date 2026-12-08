@@ -19,10 +19,12 @@ Think "Google Sheets for personal budget" not "enterprise dashboard with cards e
 colour of a series). It sets the scale (root size 14px, so all of
 Bootstrap follows), the number face and the surfaces. A change of the general look goes there, not into page code.
 
-**Categorizing** - the Dashboard's "To categorize" card is THE place to categorize: the uncategorized transactions, newest first, up to
-50, each with all the tools of the row on the Transactions page (category, "+ rule", note, tags). It is one component, `TransactionRow`,
-on both pages, so the two cannot drift apart. The card is always there; with nothing to categorize it says so. The Transactions page is
-for browsing and search: it opens on all categories.
+**Categorizing** - the Dashboard's "Recent transactions" card (`RecentTransactionsCard`) is THE place to categorize: the newest
+transactions of all categories (internal transfers left out), up to 50, each with all the tools of the row on the Transactions page
+(category, "+ rule", note, tags). A switch in its header, "Uncategorized only (N)", shows only the backlog; its label always has the size
+of the backlog, and it starts off each time the Dashboard opens. With the switch off a row that gets a category stays and shows it; with
+it on the row leaves. It is one component, `TransactionRow`, on both pages, so the two cannot drift apart. The card is always there; with
+nothing to show it says so. The Transactions page is for browsing and search: it opens on all categories.
 
 **The width of a phone** - no page scrolls sideways at 390 px (`PhoneWidthSpec`). Below `md`, a table hides its secondary columns
 (`d-none d-md-table-cell` on the header cell and the cells: a transaction row keeps the description, amount, category and tags, and puts

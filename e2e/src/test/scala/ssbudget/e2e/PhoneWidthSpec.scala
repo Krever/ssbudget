@@ -96,7 +96,7 @@ class PhoneWidthSpec extends E2ESpec {
     (1 to 6).foreach(i => TransactionSeed.addCategory(s"Phone Width Pick $i"))
     TransactionSeed.addTransaction("OLDEST INBOX ROW", -700, bookedAt = Instant.now().minusSeconds(60L * 86400))
     openDashboard()
-    val card   = findCard("To categorize")
+    val card   = findCard("Recent transactions")
     val row    = card.findElement(org.openqa.selenium.By.xpath(".//tbody/tr[contains(.,'OLDEST INBOX ROW')]"))
     val _      = driver
       .asInstanceOf[org.openqa.selenium.JavascriptExecutor]

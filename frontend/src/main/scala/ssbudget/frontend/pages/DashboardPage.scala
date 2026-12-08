@@ -2,7 +2,7 @@ package ssbudget.frontend.pages
 
 import com.raquo.laminar.api.L.*
 import org.scalajs.dom
-import ssbudget.frontend.components.{ChartKit, FreeMoneyChart, InlineEdit, Loading, PlanCard, TriageCard}
+import ssbudget.frontend.components.{ChartKit, FreeMoneyChart, InlineEdit, Loading, PlanCard, RecentTransactionsCard}
 import ssbudget.frontend.services.{ApiClient, DataService}
 import ssbudget.frontend.util.{ArchiveText, Formatting, MoneyFormatter}
 import ssbudget.frontend.{Page, Router}
@@ -137,9 +137,9 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
         div(cls := "col-lg-5", freeMoneyCard(), accountsCard(), loansCard()),
         div(cls := "col-lg-7", PlanCard(dataService, readOnly)),
       ),
-      // Full width, below the two columns: triage rows are the one thing here that needs room for a bank description to stay readable. A closed
-      // period has no inbox: the inbox is of now.
-      if readOnly then emptyNode else TriageCard(api),
+      // Full width, below the two columns: transaction rows are the one thing here that needs room for a bank description to stay readable. A
+      // closed period has no such card: the recent transactions and the backlog are of now.
+      if readOnly then emptyNode else RecentTransactionsCard(api),
     )
   }
 

@@ -73,6 +73,6 @@ final class ArchivedDataService(d: PeriodDashboard) extends DataService {
   override def setCategoryBudgetOverride(categoryId: CategoryId, remainingCents: Long): Future[Unit]           = readOnly
   override def clearCategoryBudgetOverride(categoryId: CategoryId): Future[Unit]                               = readOnly
   override def categoryPeriodTransactions(categoryId: CategoryId, limit: Int): Future[TransactionListResponse] = readOnly
-  override def uncategorizedTransactions(limit: Int): Future[TransactionListResponse]                          = readOnly
+  override def recentTransactions(limit: Int, uncategorizedOnly: Boolean): Future[TransactionListResponse]     = readOnly
   override def setTransactionCategory(txId: BankTransactionId, categoryId: Option[CategoryId]): Future[Unit]   = readOnly
 }
