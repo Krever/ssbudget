@@ -20,25 +20,16 @@ class TagServiceSpec extends RepositorySpec {
   private def tx(cents: Long, day: String = "2026-11-28", currency: Currency = Currency.PLN, category: Option[String] = None): BankTransaction = {
     seq += 1
     val id = s"t$seq"
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("conn-1"),
-      "uid-1",
-      entryReference = Some(id),
-      dedupKey = id,
-      amountCents = cents,
+    bankTransaction(
+      id,
+      cents,
+      Instant.parse(s"${day}T00:00:00Z"),
+      connectionId = "conn-1",
+      ebAccountUid = "uid-1",
       currency = currency,
-      status = TransactionStatus.Booked,
-      bookedAt = Instant.parse(s"${day}T00:00:00Z"),
       counterpartyName = Some("Shop"),
-      counterpartyAccount = None,
-      remittance = None,
-      bankTransactionCode = None,
       categoryId = category.map(CategoryId(_)),
-      rawJson = "{}",
       importedAt = now,
-      internal = false,
-      categorySource = None,
     )
   }
 

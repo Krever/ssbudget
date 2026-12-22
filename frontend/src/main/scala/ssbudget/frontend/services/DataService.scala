@@ -118,6 +118,9 @@ trait DataService {
     */
   def recentTransactions(limit: Int, uncategorizedOnly: Boolean): Future[TransactionListResponse]
 
+  /** The size of the backlog alone. */
+  def uncategorizedCount: Future[Int]
+
   /** Assign (or clear, when None) a transaction's category. Category spend feeds the budgets, so this also refreshes what they're computed from. */
   def setTransactionCategory(txId: BankTransactionId, categoryId: Option[CategoryId]): Future[Unit]
 

@@ -127,9 +127,8 @@ object Routes {
       read(Endpoints.jobs.list)(_ => importJobService.listRecent),
       route(Endpoints.jobs.get)(id => importJobService.get(id).map(_.toRight(ApiError.notFound(s"Import job not found: ${id.value}")))),
       // Transactions
-      read(Endpoints.transactions.list) { case (acc, month, cat, hide, sort, asc, limit, q, tag, subscription) =>
-        transactions.list(acc, month, cat, hide, sort, asc, limit, q, tag, subscription)
-      },
+      read(Endpoints.transactions.list)(transactions.list),
+      read(Endpoints.transactions.uncategorizedCount)(_ => transactions.uncategorizedCount),
       read(Endpoints.transactions.months)(_ => repos.bankTransactions.distinctMonths()),
       route(Endpoints.transactions.setCategory) { case (id, dto) =>
         categorization.setCategory(id, dto.categoryId).flatMap(_.traverse(details.enrichOne))

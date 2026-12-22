@@ -23,16 +23,6 @@ class SubscriptionsSpec extends E2ESpec {
     field.sendKeys(text)
   }
 
-  private def setDate(field: WebElement, day: LocalDate): Unit = {
-    val _ = driver
-      .asInstanceOf[org.openqa.selenium.JavascriptExecutor]
-      .executeScript(
-        "arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('input', {bubbles: true}));",
-        field,
-        day.toString,
-      )
-  }
-
   private def today = LocalDate.now(ZoneOffset.UTC)
 
   private def addTo(charge: String, choice: String): Unit =

@@ -99,7 +99,6 @@ object TapirSchemas {
   given Schema[SubscriptionList]           = Schema.derived[SubscriptionList]
   given Schema[SetSubscriptionEnd]         = Schema.derived[SetSubscriptionEnd]
   given Schema[HiddenCharge]               = Schema.derived[HiddenCharge]
-  given Schema[HideCharge]                 = Schema.derived[HideCharge]
   given Schema[UnlistedCharge]             = Schema.derived[UnlistedCharge]
   given Schema[CreateCategory]             = Schema.derived[CreateCategory]
   given Schema[UpdateCategory]             = Schema.derived[UpdateCategory]

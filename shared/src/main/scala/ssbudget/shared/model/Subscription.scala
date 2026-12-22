@@ -128,7 +128,7 @@ final case class HiddenChargeId(value: String) extends AnyVal
 object HiddenChargeId extends StringId[HiddenChargeId]
 
 /** A regular payment that the user said is no subscription: what fits its filters is not proposed for the list. */
-final case class HiddenCharge(id: HiddenChargeId, text: String, filters: PaymentFilters, createdAt: Instant) derives Codec.AsObject
+final case class HiddenCharge(id: HiddenChargeId, filters: PaymentFilters, createdAt: Instant) derives Codec.AsObject
 
 /** A subscription with its figures of today.
   *

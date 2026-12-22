@@ -86,6 +86,9 @@ trait BankTransactionRepository {
       limit: Option[Int],
   ): IO[(List[BankTransaction], Int, List[(Currency, Long)])]
 
+  /** How many rows match the filters. */
+  def count(filter: TransactionFilter): IO[Int]
+
   /** Every row matching the non-text filters (same interpretation as [[query]]), projected down to what the search scan needs: the concatenated raw
     * text, and the fields it sorts and totals by. The free-text match itself runs in the JVM rather than in SQL — it is diacritic-folded and typo
     * tolerant, neither of which SQLite's `LIKE` can express — so this hands the matcher its candidate set.
@@ -240,11 +243,15 @@ class BankTransactionRepositoryImpl(xa: Transactor[IO]) extends BankTransactionR
     val orderDir = if asc then fr"ASC" else fr"DESC"
     val limitFr  = limit.fold(Fragment.empty)(n => fr"LIMIT $n")
     val itemsQ   = (fr"SELECT" ++ columns ++ fr"FROM bank_transactions" ++ where ++ orderCol ++ orderDir ++ limitFr).query[BankTransaction].to[List]
-    val countQ   = (fr"SELECT COUNT(*) FROM bank_transactions" ++ where).query[Int].unique
     // Net signed sum per currency over the FULL match (independent of the display cap) — powers the table's total row.
     val sumsQ    = (fr"SELECT currency, SUM(amount_cents) FROM bank_transactions" ++ where ++ fr"GROUP BY currency").query[(Currency, Long)].to[List]
-    (itemsQ, countQ, sumsQ).tupled.transact(xa)
+    (itemsQ, countOf(filter), sumsQ).tupled.transact(xa)
   }
+
+  override def count(filter: TransactionFilter): IO[Int] = countOf(filter).transact(xa)
+
+  private def countOf(filter: TransactionFilter): ConnectionIO[Int] =
+    (fr"SELECT COUNT(*) FROM bank_transactions" ++ filterClause(filter)).query[Int].unique
 
   /** The non-text filters, shared by [[query]] and [[searchCandidates]] so the search scan and the plain list can never drift on what "uncategorized"
     * or "hide internal" mean.

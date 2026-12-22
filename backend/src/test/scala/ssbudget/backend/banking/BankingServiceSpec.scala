@@ -70,26 +70,13 @@ class BankingServiceSpec extends RepositorySpec {
     )
 
   private def tx(id: String, connId: String, uid: String): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId(connId),
-      uid,
-      Some(id),
+    bankTransaction(
       id,
       -1000L,
-      Currency.PLN,
-      TransactionStatus.Booked,
       now,
-      None,
-      None,
-      None,
-      None,
-      None,
-      "{}",
-      now,
-      false,
-      None,
-      None,
+      connectionId = connId,
+      ebAccountUid = uid,
+      importedAt = now,
     )
 
   "linkAccount marks the target account Bank-driven, and unlinking reverts it to Manual" in {

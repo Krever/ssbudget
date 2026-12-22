@@ -34,17 +34,16 @@ final class SubscriptionService(repos: Repositories, loans: LoanService, clock: 
   /** "This is no subscription": its payments are not proposed again. A filter loses its amount, so that the next purchases in that shop are not
     * proposed either. It keeps the amount when the text is also of a listed subscription or of another proposal (`APPLE.COM/BILL`): those must stay.
     */
-  def hide(dto: HideCharge): Result[HiddenCharge] =
+  def hide(filters: PaymentFilters): Result[HiddenCharge] =
     for {
       now   <- clock.now
       found <- survey
-      others = found.proposals.map(_.filters).filterNot(_.toList.exists(dto.filters.toList.contains)).map(FilterMatcher.any)
-      loose  = dto.filters.anyAmountWhere { f =>
+      others = found.proposals.map(_.filters).filterNot(_.toList.exists(filters.toList.contains)).map(FilterMatcher.any)
+      loose  = filters.anyAmountWhere { f =>
                  val anyAmount = new FilterMatcher(f.copy(amountCents = None))
                  !found.charges.exists(c => anyAmount.fits(c) && (found.isListed(c) || others.exists(_(c))))
                }
-      text   = Some(dto.text.trim).filter(_.nonEmpty).getOrElse(loose.toList.head.text)
-      made   = HiddenCharge(HiddenChargeId(UUID.randomUUID().toString), text, loose, now)
+      made   = HiddenCharge(HiddenChargeId(UUID.randomUUID().toString), loose, now)
       _     <- repos.subscriptions.hide(made)
     } yield Right(made)
 

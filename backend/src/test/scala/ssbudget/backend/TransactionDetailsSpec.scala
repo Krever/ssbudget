@@ -1,8 +1,10 @@
 package ssbudget.backend
 
+import cats.implicits.*
 import ssbudget.backend.db.Repositories
 import ssbudget.backend.db.repository.RepositorySpec
 import ssbudget.backend.service.{TransactionDetails, TransactionQueryService}
+import ssbudget.shared.api.{CategoryFilter, TransactionQuery}
 import ssbudget.shared.model.*
 
 import java.time.{Instant, LocalDate}
@@ -12,25 +14,15 @@ class TransactionDetailsSpec extends RepositorySpec {
   private val at = Instant.parse("2026-11-30T08:00:00Z")
 
   private def tx(id: String, cents: Long, currency: Currency, day: String): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("conn-1"),
-      "uid-1",
-      entryReference = Some(id),
-      dedupKey = id,
-      amountCents = cents,
+    bankTransaction(
+      id,
+      cents,
+      Instant.parse(s"${day}T00:00:00Z"),
+      connectionId = "conn-1",
+      ebAccountUid = "uid-1",
       currency = currency,
-      status = TransactionStatus.Booked,
-      bookedAt = Instant.parse(s"${day}T00:00:00Z"),
       counterpartyName = Some("Shop"),
-      counterpartyAccount = None,
-      remittance = None,
-      bankTransactionCode = None,
-      categoryId = None,
-      rawJson = "{}",
       importedAt = at,
-      internal = false,
-      categorySource = None,
     )
 
   private def eurRate(day: String, rate: Long) = ExchangeRate(Currency.EUR, Currency.PLN, rate, LocalDate.parse(day), at)
@@ -89,11 +81,28 @@ class TransactionDetailsSpec extends RepositorySpec {
       _                <- repos.tags.create(tag)
       _                <- repos.tags.link(tag.id, List(t.id), at)
       service           = new TransactionQueryService(repos, details)
-      plain            <- service.list(None, None, None, None, None, None, None, None)
-      searched         <- service.list(None, None, None, None, None, None, None, Some("manufaktura"))
+      plain            <- service.list(TransactionQuery())
+      searched         <- service.list(TransactionQuery(q = Some("manufaktura")))
     } yield (plain.items, searched.items)).asserting { case (plain, searched) =>
       plain.map(r => (r.tagIds, r.primaryAmountCents)) shouldBe List((List(tag.id), Some(-17170L)))
       searched.map(r => (r.tagIds, r.primaryAmountCents)) shouldBe List((List(tag.id), Some(-17170L)))
     }
+  }
+
+  "the count of the uncategorized entries is the total of their list, with no internal transfer" in {
+    val repos   = Repositories.fromTransactor(xa)
+    val service = new TransactionQueryService(repos, new TransactionDetails(repos))
+    val rows    = List(
+      tx("a", -100L, Currency.PLN, "2026-11-20"),
+      tx("b", -200L, Currency.PLN, "2026-11-21"),
+      tx("own", -300L, Currency.PLN, "2026-11-22").copy(internal = true),
+      tx("done", -400L, Currency.PLN, "2026-11-23").copy(categoryId = Some(CategoryId("food")), categorySource = Some(CategorySource.Manual)),
+    )
+    for {
+      _     <- repos.categories.create(Category(CategoryId("food"), "Food", None), at)
+      _     <- rows.traverse_(repos.bankTransactions.insertNew)
+      count <- service.uncategorizedCount
+      list  <- service.list(TransactionQuery(category = Some(CategoryFilter.Uncategorized), hideInternal = true))
+    } yield (count, list.total) shouldBe (2, 2)
   }
 }

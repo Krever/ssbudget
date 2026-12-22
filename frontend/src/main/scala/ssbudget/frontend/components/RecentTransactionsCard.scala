@@ -41,7 +41,7 @@ object RecentTransactionsCard {
     // Every category, from the same load the rest of the Dashboard is drawn from.
     val cats: Signal[List[Category]] = dataService.categorySummaries.map(_.map(_.category))
 
-    // With the switch on, the rows and the size of the backlog come from one read. With it off, a second read of one row gives the backlog.
+    // With the switch on, the rows and the size of the backlog come from one read. With it off, a count gives the backlog.
     def loadTransactions(): Unit = {
       val only = onlyUncategorized.now()
       dataService.recentTransactions(PageSize, only).onComplete {
@@ -51,10 +51,7 @@ object RecentTransactionsCard {
           else Var.set(txVar         -> r.items, totalVar -> r.total, loadedVar  -> true)
         case _                                             => () // a failed load leaves the card as it was rather than showing an error
       }
-      if !only then dataService.recentTransactions(1, uncategorizedOnly = true).onComplete {
-        case Success(r) => backlogVar.set(r.total)
-        case Failure(_) => ()
-      }
+      if !only then dataService.uncategorizedCount.foreach(backlogVar.set)
     }
 
     def loadRules(): Unit =

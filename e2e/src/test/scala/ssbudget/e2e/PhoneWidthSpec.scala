@@ -47,10 +47,10 @@ class PhoneWidthSpec extends E2ESpec {
     TransactionSeed.addTransaction("UNCATEGORIZED SHOP WITH A RATHER LONG NAME", -2500)
     // A regular charge with no subscription, and a subscription that needs a look (its row has a mark and both buttons).
     List(65, 35, 5).foreach { n =>
-      val day = Instant.now().minusSeconds(n * 86400L)
+      val day = TransactionSeed.daysAgo(n)
       TransactionSeed.addTransaction("PAYPAL *A REGULAR CHARGE WITH A LONG NAME", -4999, bookedAt = day, categoryId = Some(categoryId))
     }
-    TransactionSeed.addTransaction("STREAMING SERVICE", -123456, bookedAt = Instant.now().minusSeconds(60 * 86400L), categoryId = Some(categoryId))
+    TransactionSeed.addTransaction("STREAMING SERVICE", -123456, bookedAt = TransactionSeed.daysAgo(60), categoryId = Some(categoryId))
     TestServers.repos.subscriptions
       .create(
         Subscription(
@@ -126,7 +126,7 @@ class PhoneWidthSpec extends E2ESpec {
     cdp("Emulation.setDeviceMetricsOverride", Map("width" -> 390, "height" -> 844, "deviceScaleFactor" -> 1, "mobile" -> false))
     // The last row of the inbox, and a list longer than the rows under it: a box that scrolls would cut the end of the list off.
     (1 to 6).foreach(i => TransactionSeed.addCategory(s"Phone Width Pick $i"))
-    TransactionSeed.addTransaction("OLDEST INBOX ROW", -700, bookedAt = Instant.now().minusSeconds(60L * 86400))
+    TransactionSeed.addTransaction("OLDEST INBOX ROW", -700, bookedAt = TransactionSeed.daysAgo(60))
     openDashboard()
     val card   = findCard("Recent transactions")
     val row    = card.findElement(org.openqa.selenium.By.xpath(".//tbody/tr[contains(.,'OLDEST INBOX ROW')]"))

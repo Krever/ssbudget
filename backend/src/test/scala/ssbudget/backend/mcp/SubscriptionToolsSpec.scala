@@ -16,25 +16,12 @@ class SubscriptionToolsSpec extends RepositorySpec {
 
   private val clock = AppClock.fixed(Instant.parse("2026-12-22T12:00:00Z"))
 
-  private def tx(day: String, cents: Long): BankTransaction = BankTransaction(
-    BankTransactionId(day),
-    BankConnectionId("c"),
-    "uid",
-    Some(day),
+  private def tx(day: String, cents: Long): BankTransaction = bankTransaction(
     day,
     cents,
-    Currency.PLN,
-    TransactionStatus.Booked,
     Instant.parse(s"${day}T00:00:00Z"),
-    None,
-    None,
-    Some("APPLE.COM/BILL           CORK         IRL PAYMENT"),
-    None,
-    None,
-    "{}",
-    Instant.EPOCH,
-    false,
-    None,
+    remittance = Some("APPLE.COM/BILL           CORK         IRL PAYMENT"),
+    importedAt = Instant.EPOCH,
   )
 
   private def setup: IO[(SubscriptionService, SubscriptionTools)] = {
@@ -96,7 +83,7 @@ class SubscriptionToolsSpec extends RepositorySpec {
       _          <- Repositories.fromTransactor(xa).bankTransactions.insertNew(tx("2026-11-14", -3899))
       charge     <- call(tools, "list_unlisted_charges").map(_.toOption.get.hcursor.downField("charges").downArray)
       hidden     <-
-        call(tools, "hide_unlisted_charge", "text" := charge.get[String]("text").toOption.get, "filters" := charge.downField("filters").focus.get)
+        call(tools, "hide_unlisted_charge", "filters" := charge.downField("filters").focus.get)
       after      <- call(tools, "list_unlisted_charges")
       _          <- call(tools, "unhide_charge", "hiddenId" := id(hidden))
       back       <- call(tools, "list_unlisted_charges")

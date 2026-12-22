@@ -28,25 +28,17 @@ class SubscriptionServiceSpec extends RepositorySpec {
       account: String = "uid",
   ): BankTransaction = {
     val id = s"$day $cents $text $account"
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("c"),
-      account,
-      Some(id),
+    bankTransaction(
       id,
       cents,
-      currency,
-      TransactionStatus.Booked,
       Instant.parse(s"${day}T00:00:00Z"),
-      None,
-      None,
-      Some(text),
-      None,
-      category,
-      "{}",
-      Instant.parse("2026-12-01T00:00:00Z"),
-      internal,
-      category.map(_ => CategorySource.Manual),
+      ebAccountUid = account,
+      currency = currency,
+      remittance = Some(text),
+      categoryId = category,
+      importedAt = Instant.parse("2026-12-01T00:00:00Z"),
+      internal = internal,
+      categorySource = category.map(_ => CategorySource.Manual),
     )
   }
 
@@ -320,7 +312,7 @@ class SubscriptionServiceSpec extends RepositorySpec {
     val repos = Repositories.fromTransactor(xa)
     val query = new TransactionQueryService(repos, new TransactionDetails(repos))
 
-    def of(id: String) = query.list(None, None, None, Some(true), None, None, None, None, subscription = Some(id))
+    def of(id: String) = query.list(TransactionQuery(hideInternal = true, subscription = Some(SubscriptionId(id))))
 
     for {
       s      <- setup(
@@ -333,8 +325,8 @@ class SubscriptionServiceSpec extends RepositorySpec {
       made   <- ok(s.create(dto("Cloud", "APPLE.COM/BILL", 3899)))
       found  <- of(made.id.value)
       none   <- of("no-such-id")
-      capped <- query.list(None, None, None, Some(true), None, None, Some(1), None, subscription = Some(made.id.value))
-      search <- query.list(None, None, None, Some(true), None, None, None, Some("3899"), subscription = Some(made.id.value))
+      capped <- query.list(TransactionQuery(hideInternal = true, limit = Some(1), subscription = Some(made.id)))
+      search <- query.list(TransactionQuery(hideInternal = true, q = Some("3899"), subscription = Some(made.id)))
     } yield {
       found.items.map(_.bookedAt.toString.take(10)) shouldBe List("2026-12-15", "2026-12-14", "2026-11-13")
       found.items.flatMap(_.subscription.map(_.name)).distinct shouldBe List("Cloud")
@@ -355,8 +347,8 @@ class SubscriptionServiceSpec extends RepositorySpec {
       before  <- s.unlistedCharges
       aws1     = before.find(_.text == aws).get
       apple1   = before.find(_.pricesCents == List(4999L)).get
-      hidden1 <- ok(s.hide(HideCharge(aws1.text, aws1.filters)))
-      hidden2 <- ok(s.hide(HideCharge(apple1.text, apple1.filters)))
+      hidden1 <- ok(s.hide(aws1.filters))
+      hidden2 <- ok(s.hide(apple1.filters))
       _       <- after.traverse_(Repositories.fromTransactor(xa).bankTransactions.insertNew)
       left    <- s.unlistedCharges
       _       <- ok(s.unhide(hidden2.id))
@@ -370,7 +362,7 @@ class SubscriptionServiceSpec extends RepositorySpec {
       left.map(_.pricesCents) shouldBe List(List(3899L))
       back.map(_.pricesCents) shouldBe List(List(3899L), List(4999L))
       missing shouldBe Left(ApiError.notFound(s"Hidden payment not found: ${hidden2.id.value}"))
-      listed.map(_.text) shouldBe List(aws)
+      listed.map(_.filters) shouldBe List(filters(aws))
     }
   }
 

@@ -155,27 +155,25 @@ class ApiDataService(client: ApiClient)(implicit ec: ExecutionContext) extends D
 
   override def categoryPeriodTransactions(categoryId: CategoryId, limit: Int): Future[TransactionListResponse] =
     client.transactions.query(
-      accountUid = None,
-      month = Some(MonthFilter.CurrentPeriod),
-      category = Some(categoryId.value),
-      hideInternal = true, // the spend behind a category budget excludes own-account transfers, so the drill-down must too
-      sort = "date",
-      asc = false,
-      limit = Some(limit),
-      q = None,
+      TransactionQuery(
+        month = Some(MonthFilter.CurrentPeriod),
+        category = Some(categoryId.value),
+        hideInternal = true, // the spend behind a category budget excludes own-account transfers, so the drill-down must too
+        limit = Some(limit),
+      ),
     )
 
   override def recentTransactions(limit: Int, uncategorizedOnly: Boolean): Future[TransactionListResponse] =
     client.transactions.query(
-      accountUid = None,
-      month = None,        // the backlog is whatever was never categorized, whenever it was booked
-      category = Some(if uncategorizedOnly then CategoryFilter.Uncategorized else CategoryFilter.All),
-      hideInternal = true, // own-account transfers are never categorized, so they aren't a backlog
-      sort = "date",
-      asc = false,
-      limit = Some(limit),
-      q = None,
+      // No month: the backlog is whatever was never categorized, whenever it was booked.
+      TransactionQuery(
+        category = Some(if uncategorizedOnly then CategoryFilter.Uncategorized else CategoryFilter.All),
+        hideInternal = true, // own-account transfers are never categorized, so they aren't a backlog
+        limit = Some(limit),
+      ),
     )
+
+  override def uncategorizedCount: Future[Int] = client.transactions.uncategorizedCount()
 
   override def setTransactionCategory(txId: BankTransactionId, categoryId: Option[CategoryId]): Future[Unit] =
     replanned(

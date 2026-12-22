@@ -14,6 +14,3 @@ final case class SubscriptionList(primary: Currency, subscriptions: List[Subscri
 
 /** The day a subscription ended; None = it did not end. Only this changes, so an edit made in another place stays. */
 final case class SetSubscriptionEnd(endedOn: Option[LocalDate]) derives Codec.AsObject
-
-/** "This is no subscription": the text and the filters of an [[UnlistedCharge]]. */
-final case class HideCharge(text: String, filters: PaymentFilters) derives Codec.AsObject

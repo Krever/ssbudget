@@ -55,10 +55,10 @@ class SubscriptionRepositoryImpl(xa: Transactor[IO]) extends SubscriptionReposit
   override def delete(id: SubscriptionId): IO[Boolean] = sql"DELETE FROM subscriptions WHERE id = $id".update.run.transact(xa).map(_ > 0)
 
   override def findHidden: IO[List[HiddenCharge]] =
-    sql"SELECT id, text, filters, created_at FROM hidden_charges ORDER BY text".query[HiddenCharge].to[List].transact(xa)
+    sql"SELECT id, filters, created_at FROM hidden_charges ORDER BY filters".query[HiddenCharge].to[List].transact(xa)
 
   override def hide(h: HiddenCharge): IO[Unit] =
-    sql"INSERT INTO hidden_charges (id, text, filters, created_at) VALUES (${h.id}, ${h.text}, ${h.filters}, ${h.createdAt})".update.run
+    sql"INSERT INTO hidden_charges (id, filters, created_at) VALUES (${h.id}, ${h.filters}, ${h.createdAt})".update.run
       .transact(xa)
       .void
 

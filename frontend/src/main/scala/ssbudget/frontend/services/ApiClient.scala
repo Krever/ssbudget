@@ -264,20 +264,14 @@ class ApiClient(implicit ec: ExecutionContext) {
   }
 
   object transactions {
-    def query(
-        accountUid: Option[String],
-        month: Option[String],
-        category: Option[String],
-        hideInternal: Boolean,
-        sort: String,
-        asc: Boolean,
-        limit: Option[Int],
-        q: Option[String],
-        tag: Option[String] = None,
-        subscription: Option[String] = None,
-    ): Future[TransactionListResponse] = {
+    def query(query: TransactionQuery): Future[TransactionListResponse] = {
       val request = interpreter.toRequest(Endpoints.client.transactions.list, Some(baseUri))
-      send(request((accountUid, month, category, Some(hideInternal), Some(sort), Some(asc), limit, q, tag, subscription))).map(handleResponse)
+      send(request(query)).map(handleResponse)
+    }
+
+    def uncategorizedCount(): Future[Int] = {
+      val request = interpreter.toRequest(Endpoints.client.transactions.uncategorizedCount, Some(baseUri))
+      send(request(())).map(handleResponse)
     }
 
     def months(): Future[List[String]] = {
@@ -347,9 +341,9 @@ class ApiClient(implicit ec: ExecutionContext) {
       send(request(())).map(handleResponse)
     }
 
-    def hide(dto: HideCharge): Future[HiddenCharge] = {
+    def hide(filters: PaymentFilters): Future[HiddenCharge] = {
       val request = interpreter.toRequest(Endpoints.client.subscriptions.hide, Some(baseUri))
-      send(request(dto)).map(handleResponse)
+      send(request(filters)).map(handleResponse)
     }
 
     def unhide(id: HiddenChargeId): Future[Unit] = {

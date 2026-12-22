@@ -26,25 +26,15 @@ class BudgetToolsSpec extends RepositorySpec {
   private val rata  = CategoryId("rata")
 
   private def incoming(id: String, cents: Long, day: String): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("c"),
-      "uid",
-      Some(id),
+    bankTransaction(
       id,
       cents,
-      Currency.PLN,
-      TransactionStatus.Booked,
       Instant.parse(s"${day}T00:00:00Z"),
-      Some("KAROLINA"),
-      None,
-      Some("RATA DZIALKA"),
-      None,
-      Some(rata),
-      "{}",
-      now,
-      false,
-      Some(CategorySource.Manual),
+      counterpartyName = Some("KAROLINA"),
+      remittance = Some("RATA DZIALKA"),
+      categoryId = Some(rata),
+      importedAt = now,
+      categorySource = Some(CategorySource.Manual),
     )
 
   /** An open period from 1 March; the category "Rata" (no budget) with one 2,000.00 coming in each month, the last one on 5 March. */

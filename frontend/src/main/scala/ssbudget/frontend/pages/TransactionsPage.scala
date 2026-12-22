@@ -3,7 +3,7 @@ package ssbudget.frontend.pages
 import com.raquo.laminar.api.L.*
 import io.circe.syntax.*
 import org.scalajs.dom
-import ssbudget.frontend.components.{InlineEdit, Loading, MonthlyHistoryChart, RuleModal, TagsCard, TransactionRow}
+import ssbudget.frontend.components.{InlineEdit, Loading, MonthlyHistoryChart, RuleModal, SortHeader, TagsCard, TransactionRow}
 import ssbudget.frontend.services.ApiClient
 import ssbudget.frontend.util.MoneyFormatter
 import ssbudget.frontend.{Page, Router}
@@ -17,6 +17,7 @@ import ssbudget.shared.api.{
   RulesExport,
   SetCategoryRequest,
   SetNoteRequest,
+  TransactionQuery,
   UpdateCategory,
 }
 import ssbudget.shared.model.{Account, AccountId, AccountRole, SubscriptionId}
@@ -141,16 +142,17 @@ object TransactionsPage {
       loadingVar.set(true)
       apiClient.transactions
         .query(
-          accountUid = Some(accountFilter.now()).filter(_.nonEmpty),
-          month = Some(monthFilter.now()).filter(_ != MonthFilter.All),
-          category = Some(categoryFilter.now()), // "all" | "uncategorized" | categoryId — server interprets
-          hideInternal = hideInternal.now(),
-          sort = sortBy.now(),
-          asc = sortAsc.now(),
-          limit = None,                          // server applies its display cap
-          q = searchTerm,
-          tag = Some(tagFilter.now()).filter(_.nonEmpty),
-          subscription = Some(subFilter.now()).filter(_.nonEmpty),
+          TransactionQuery(
+            accountUid = Some(accountFilter.now()).filter(_.nonEmpty),
+            month = Some(monthFilter.now()).filter(_ != MonthFilter.All),
+            category = Some(categoryFilter.now()),
+            hideInternal = hideInternal.now(),
+            sort = sortBy.now(),
+            asc = sortAsc.now(),
+            q = searchTerm,
+            tag = Some(tagFilter.now()).filter(_.nonEmpty).map(TagId(_)),
+            subscription = Some(subFilter.now()).filter(_.nonEmpty).map(SubscriptionId(_)),
+          ),
         )
         .onComplete {
           // One batched set: written one at a time, the table would render a frame pairing the new rows with the previous response's near list.
@@ -189,27 +191,17 @@ object TransactionsPage {
 
     // One batched `Var.set` per direction: setting the Vars one at a time would fire `filtersTrigger` (and a fetch) once per filter, and the responses
     // could then land out of order and leave the table showing a half-applied filter.
-    def applyPageToFilters(p: Page.Transactions): Unit = {
-      val search   = p.q.getOrElse("")
-      val category = p.category.getOrElse(defaultCategory)
-      val month    = p.month.getOrElse(defaultMonth)
-      val account  = p.account.getOrElse("")
-      val internal = p.hideInternal.getOrElse(defaultHideInternal)
-      val tag      = p.tag.getOrElse("")
-      val sub      = p.subscription.getOrElse("")
-      val current  =
-        (categoryFilter.now(), monthFilter.now(), accountFilter.now(), hideInternal.now(), activeSearch.now(), tagFilter.now(), subFilter.now())
-      if current != (category, month, account, internal, search, tag, sub) then Var.set(
-        subFilter      -> sub,
-        tagFilter      -> tag,
-        categoryFilter -> category,
-        monthFilter    -> month,
-        accountFilter  -> account,
-        hideInternal   -> internal,
-        searchVar      -> search,
-        activeSearch   -> search,
+    def applyPageToFilters(p: Page.Transactions): Unit =
+      if filtersAsPage() != p then Var.set(
+        subFilter      -> p.subscription.getOrElse(""),
+        tagFilter      -> p.tag.getOrElse(""),
+        categoryFilter -> p.category.getOrElse(defaultCategory),
+        monthFilter    -> p.month.getOrElse(defaultMonth),
+        accountFilter  -> p.account.getOrElse(""),
+        hideInternal   -> p.hideInternal.getOrElse(defaultHideInternal),
+        searchVar      -> p.q.getOrElse(""),
+        activeSearch   -> p.q.getOrElse(""),
       )
-    }
 
     // Drill-down from the categories card: filter the table below to one category over one window, then bring it into view.
     def drillDown(categoryId: CategoryId, month: String): Unit = {
@@ -505,17 +497,8 @@ object TransactionsPage {
     def onHeader(key: String): Unit =
       if sortBy.now() == key then sortAsc.update(!_) else { sortBy.set(key); sortAsc.set(false) }
 
-    def arrow(key: String): Signal[String] =
-      sortBy.signal.combineWith(sortAsc.signal).map { case (k, asc) => if k == key then (if asc then " ▲" else " ▼") else "" }
-
     def sortableTh(key: String, label: String, extraCls: String): HtmlElement =
-      th(
-        cls := s"user-select-none $extraCls",
-        cls := "clickable",
-        onClick --> { _ => onHeader(key) },
-        label,
-        child.text <-- arrow(key),
-      )
+      SortHeader(label, extraCls, sortBy.signal.combineWith(sortAsc.signal).map((by, asc) => Option.when(by == key)(asc)), () => onHeader(key))
 
     div(
       cls := "card",

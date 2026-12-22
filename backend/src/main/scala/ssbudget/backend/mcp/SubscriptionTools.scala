@@ -6,7 +6,6 @@ import cats.implicits.*
 import io.circe.syntax.*
 import io.circe.{Json, JsonObject}
 import ssbudget.backend.service.{AppClock, SubscriptionService}
-import ssbudget.shared.api.HideCharge
 import ssbudget.shared.model.*
 
 /** The MCP tools of the subscriptions (the owner's decision of 2026-12-22: "the same edits should be possible in app and through mcp"). So a token
@@ -86,17 +85,15 @@ final class SubscriptionTools(subscriptions: SubscriptionService, clock: AppCloc
     ),
     McpTool(
       name = "hide_unlisted_charge",
-      description =
-        "Marks a charge of list_unlisted_charges as no subscription, so that it is not proposed again: give its `text` and `filters`. The app " +
-          "drops the amount of a filter when nothing else uses that text, so later purchases in the same shop are hidden too; the answer has " +
-          "the filters that are kept. It changes no transaction. Only after the user confirmed.",
-      inputSchema = schema("text" -> text, "filters" -> filters)("text", "filters"),
+      description = "Marks a charge of list_unlisted_charges as no subscription, so that it is not proposed again: give its `filters`. The app " +
+        "drops the amount of a filter when nothing else uses that text, so later purchases in the same shop are hidden too; the answer has " +
+        "the filters that are kept. It changes no transaction. Only after the user confirmed.",
+      inputSchema = schema("filters" -> filters)("filters"),
       readOnly = false,
       run = args =>
         (for {
-          label  <- field(arg[String](args, "text"))
           wanted <- writeArg(filtersArg(args))
-          made   <- write(subscriptions.hide(HideCharge(label, wanted)))
+          made   <- write(subscriptions.hide(wanted))
         } yield hiddenJson(made)).value,
     ),
     McpTool(
@@ -202,7 +199,7 @@ final class SubscriptionTools(subscriptions: SubscriptionService, clock: AppCloc
       } yield PaymentFilter(needle, price)
     }.flatMap(PaymentFilters.of)))
 
-  private def hiddenJson(h: HiddenCharge): Json = Json.obj("id" := h.id, "text" := h.text, "filters" := filtersJson(h.filters))
+  private def hiddenJson(h: HiddenCharge): Json = Json.obj("id" := h.id, "filters" := filtersJson(h.filters))
 
   private def filtersJson(filters: PaymentFilters): List[Json] =
     filters.toList.map(f => Json.obj("text" := f.text, "amount" := f.amountCents.map(amount)).dropNullValues)

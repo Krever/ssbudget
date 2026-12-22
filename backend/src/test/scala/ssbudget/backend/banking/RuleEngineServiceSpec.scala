@@ -21,25 +21,18 @@ class RuleEngineServiceSpec extends RepositorySpec {
       categoryId: Option[CategoryId] = None,
       categorySource: Option[CategorySource] = None,
   ): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("c-1"),
-      "uid-1",
-      Some(id),
+    bankTransaction(
       id,
       amountCents,
-      Currency.PLN,
-      TransactionStatus.Booked,
       at,
-      Some(name),
-      None,
-      Some("note"),
-      None,
-      categoryId,
-      "{}",
-      at,
-      internal,
-      categorySource,
+      connectionId = "c-1",
+      ebAccountUid = "uid-1",
+      counterpartyName = Some(name),
+      remittance = Some("note"),
+      categoryId = categoryId,
+      importedAt = at,
+      internal = internal,
+      categorySource = categorySource,
     )
 
   private def rule(id: String, priority: Int, criteria: List[RuleCriterion], cat: String): ClassificationRule =

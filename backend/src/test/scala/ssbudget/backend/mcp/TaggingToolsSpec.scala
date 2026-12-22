@@ -22,25 +22,15 @@ class TaggingToolsSpec extends RepositorySpec {
   private val now   = Instant.parse("2026-11-30T08:00:00Z")
 
   private def tx(id: String, name: String, day: String, cents: Long = -1000, internal: Boolean = false): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("c-1"),
-      "uid-1",
-      Some(id),
+    bankTransaction(
       id,
       cents,
-      Currency.PLN,
-      TransactionStatus.Booked,
       Instant.parse(s"${day}T00:00:00Z"),
-      Some(name),
-      None,
-      None,
-      None,
-      None,
-      "{}",
-      now,
-      internal,
-      None,
+      connectionId = "c-1",
+      ebAccountUid = "uid-1",
+      counterpartyName = Some(name),
+      importedAt = now,
+      internal = internal,
     )
 
   /** The server as the app makes it, and transactions around the Łódź weekend (27–29 Nov 2026). */

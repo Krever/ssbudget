@@ -279,7 +279,7 @@ says what is paid for. It has NO effect on free money, the budgets or the daily 
 - The link between a bank entry and its subscription is derived, never stored: `SubscriptionLinks` is THE one answer. The mark on a transaction
   (`BankTransaction.subscription`), the subscription filter of the transaction list (it comes only from the link "open in Transactions", as a chip) and the figures of the list all read it. An unfolded row shows its
   bank entries with `TransactionDrillDown` (its `Unfolded` holds the open rows), the component of the Plan card too; the mark on a transaction leads back to the row
-- The table sorts by a click on a column head; it starts with the largest cost of a month (`perMonthCents`: a yearly payment counts a twelfth)
+- The table sorts by a click on a column head (`SortHeader`, also on the Transactions page); each subscription is its own `<tbody>`, made one time. It starts with the largest cost of a month (`perMonthCents`: a yearly payment counts a twelfth)
 - `SubscriptionCadence` has the two limits of "a month apart" and "a year apart": 5 (yearly: 15) days from the exact day for the proposals, narrow
   because the visits to a shop else look monthly; 7 (21) days late before a known subscription is `NotSeen` and leaves the total of a month
 - **Ended** is recorded with its day on any row. A payment more than 3 days after it is flagged in three places: the row
@@ -427,7 +427,7 @@ Category / CategoryBudgetOverride:
 
 Subscription (table: subscriptions; no figure is stored):
   - id, name, filters (JSON list of text + optional amount), cadence (monthly|yearly), note, endedOn, createdAt
-Hidden charge (table: hidden_charges): id, text, filters, createdAt   -- a regular payment that is no subscription; not proposed
+Hidden charge (table: hidden_charges): id, filters, createdAt   -- a regular payment that is no subscription; not proposed
 
 ExchangeRate:
   - fromCurrency, toCurrency, rate (× 10000), onDate (the day the rate is for), fetchedAt
@@ -540,6 +540,9 @@ the message. The kinds are invalid (400), unauthorized (401), needs confirmation
 refuses with a text (that is "invalid") or with an `ApiError` that names its kind; an exception in a handler becomes "failed" with
 a text, and the cause goes to the log. The client acts on the kind, never on the words. A failure of the bank API or of the rate
 source is "failed", not "invalid": it is not a wrong request of the user.
+
+**The transaction list** - its filters, order and limit are one named value, `TransactionQuery` (shared): the endpoint, the service and the
+client all take it. A new filter is a field there.
 
 **Routes and services** - `Routes.scala` only connects an endpoint to a service method (`route` for a handler that can refuse,
 `read` for one that cannot, `confirmedRoute` for one that needs a recent proof of identity). The rules are in the services:

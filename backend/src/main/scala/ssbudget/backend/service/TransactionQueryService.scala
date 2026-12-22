@@ -19,50 +19,41 @@ class TransactionQueryService(repos: Repositories, details: TransactionDetails) 
   /** Cap the number of rows shipped to the browser; the response carries the true total so the UI can prompt the user to narrow filters. */
   private val transactionPageCap = 500
 
-  def list(
-      accountUid: Option[String],
-      month: Option[String],
-      category: Option[String],
-      hideInternal: Option[Boolean],
-      sort: Option[String],
-      asc: Option[Boolean],
-      limit: Option[Int],
-      q: Option[String],
-      tag: Option[String] = None,
-      subscription: Option[String] = None,
-  ): IO[TransactionListResponse] = {
+  /** How many transactions still wait for a category. Internal transfers never get one, so they are not in it. */
+  def uncategorizedCount: IO[Int] =
+    repos.bankTransactions.count(TransactionFilter(category = Some(CategoryFilter.Uncategorized), hideInternal = true))
+
+  def list(query: TransactionQuery): IO[TransactionListResponse] = {
     // The month dropdown carries period sentinels instead of a YYYY-MM bucket; resolve them to the same [from, to) window the category-spend figures
     // use (see `PeriodWindow`), so drilling into a category budget lists exactly the transactions its number was computed from.
-    val isSentinel = month.exists(m => m == MonthFilter.CurrentPeriod || m == MonthFilter.PreviousPeriod)
-    val searchTerm = q.map(_.trim).filter(_.nonEmpty)
-    val cap        = limit.getOrElse(transactionPageCap)
-    val sortKey    = sort.getOrElse("date")
-    val ascending  = asc.getOrElse(false)
+    val isSentinel = query.month.exists(m => m == MonthFilter.CurrentPeriod || m == MonthFilter.PreviousPeriod)
+    val searchTerm = query.q.map(_.trim).filter(_.nonEmpty)
+    val cap        = query.limit.getOrElse(transactionPageCap)
     for {
-      periodOpt <- month match {
+      periodOpt <- query.month match {
                      case Some(MonthFilter.CurrentPeriod)  => repos.periods.findCurrent
                      case Some(MonthFilter.PreviousPeriod) => repos.periods.findAll.map(previousClosedPeriod)
                      case _                                => IO.pure(Option.empty[Period])
                    }
-      ids       <- subscription.filter(_.nonEmpty).traverse(id => SubscriptionLinks.transactionIds(repos, SubscriptionId(id)))
+      ids       <- query.subscription.filter(_.value.nonEmpty).traverse(SubscriptionLinks.transactionIds(repos, _))
       window     = periodOpt.map(PeriodWindow.of)
       filter     = TransactionFilter(
-                     accountUid = accountUid.filter(_.nonEmpty),
-                     month = if isSentinel then None else month.filter(_.nonEmpty),
+                     accountUid = query.accountUid.filter(_.nonEmpty),
+                     month = if isSentinel then None else query.month.filter(_.nonEmpty),
                      from = window.map(_.from),
                      to = window.flatMap(_.until),
-                     category = category.filter(_.nonEmpty),
-                     hideInternal = hideInternal.getOrElse(false),
-                     tag = tag.filter(_.nonEmpty).map(TagId(_)),
+                     category = query.category.filter(_.nonEmpty),
+                     hideInternal = query.hideInternal,
+                     tag = query.tag.filter(_.value.nonEmpty),
                      ids = ids,
                    )
       // A sentinel that resolves to nothing (no period started, or no closed period yet) means "no such window", not "no filter".
       res       <- if isSentinel && periodOpt.isEmpty then IO.pure(TransactionListResponse(Nil, 0, Nil))
                    else
                      searchTerm match {
-                       case Some(term) => search(filter, sortKey, ascending, cap, term)
+                       case Some(term) => search(filter, query.sort, query.asc, cap, term)
                        case None       =>
-                         repos.bankTransactions.query(filter, sortKey, ascending, Some(cap)).map { case (items, total, sums) =>
+                         repos.bankTransactions.query(filter, query.sort, query.asc, Some(cap)).map { case (items, total, sums) =>
                            TransactionListResponse(items, total, sums.map { case (cur, cents) => Money(cents, cur) })
                          }
                      }

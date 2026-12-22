@@ -23,25 +23,14 @@ class LoansToolsSpec extends RepositorySpec {
   private val now   = Instant.parse("2026-03-10T12:00:00Z")
 
   private def tx(id: String, cents: Long, day: String, text: String, category: Option[CategoryId] = None): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("c"),
-      "uid",
-      Some(id),
+    bankTransaction(
       id,
       cents,
-      Currency.PLN,
-      TransactionStatus.Booked,
       Instant.parse(s"${day}T00:00:00Z"),
-      None,
-      None,
-      Some(text),
-      None,
-      category,
-      "{}",
-      now,
-      false,
-      category.map(_ => CategorySource.Manual),
+      remittance = Some(text),
+      categoryId = category,
+      importedAt = now,
+      categorySource = category.map(_ => CategorySource.Manual),
     )
 
   private def fixtures: IO[(Repositories, HttpApp[IO])] = {

@@ -31,25 +31,18 @@ class McpRoutesSpec extends RepositorySpec {
       categoryId: Option[CategoryId] = None,
       categorySource: Option[CategorySource] = None,
   ): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("c-1"),
-      "uid-1",
-      Some(id),
+    bankTransaction(
       id,
       -1000,
-      Currency.PLN,
-      TransactionStatus.Booked,
       at.plusSeconds(day * 86400L),
-      Some(name),
-      None,
-      None,
-      None,
-      categoryId,
-      """{"secret":"raw payload"}""",
-      at,
-      internal,
-      categorySource,
+      connectionId = "c-1",
+      ebAccountUid = "uid-1",
+      counterpartyName = Some(name),
+      categoryId = categoryId,
+      rawJson = """{"secret":"raw payload"}""",
+      importedAt = at,
+      internal = internal,
+      categorySource = categorySource,
     )
 
   /** Two categories, and four transactions without a category: three of one shop, one of a second shop. */

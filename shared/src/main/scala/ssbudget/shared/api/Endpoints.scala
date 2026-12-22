@@ -217,37 +217,17 @@ object Endpoints {
   }
 
   object transactions {
-    // Filtering/sorting/capping happen server-side: the browser can't hold thousands of rows. `category` = "all" | "uncategorized" | a categoryId.
-    // `q` is the free-text box: diacritic-insensitive, typo-tolerant, ANDed across whitespace-separated terms, and ANDed with the other filters.
-    val list: Secured[
-      (
-          Option[String],
-          Option[String],
-          Option[String],
-          Option[Boolean],
-          Option[String],
-          Option[Boolean],
-          Option[Int],
-          Option[String],
-          Option[String],
-          Option[String],
-      ),
-      TransactionListResponse,
-    ] =
+    // Filtering/sorting/capping happen server-side: the browser can't hold thousands of rows.
+    val list: Secured[TransactionQuery, TransactionListResponse] =
       secureEndpoint.get
         .in("transactions")
-        .in(query[Option[String]]("accountUid"))
-        .in(query[Option[String]]("month"))
-        .in(query[Option[String]]("category"))
-        .in(query[Option[Boolean]]("hideInternal"))
-        .in(query[Option[String]]("sort"))
-        .in(query[Option[Boolean]]("asc"))
-        .in(query[Option[Int]]("limit"))
-        .in(query[Option[String]]("q"))
-        .in(query[Option[String]]("tag"))
-        .in(query[Option[String]]("subscription"))
+        .in(TransactionQuery.input)
         .out(jsonBody[TransactionListResponse])
         .errorOut(ApiError.output)
+
+    /** How many transactions still wait for a category. */
+    val uncategorizedCount: Secured[Unit, Int] =
+      secureEndpoint.get.in("transactions" / "uncategorized-count").out(jsonBody[Int]).errorOut(ApiError.output)
 
     val months: Secured[Unit, List[String]] =
       secureEndpoint.get
@@ -327,8 +307,8 @@ object Endpoints {
     val hidden: Secured[Unit, List[HiddenCharge]] =
       secureEndpoint.get.in("subscriptions" / "hidden").out(jsonBody[List[HiddenCharge]]).errorOut(ApiError.output)
 
-    val hide: Secured[HideCharge, HiddenCharge] =
-      secureEndpoint.post.in("subscriptions" / "hidden").in(jsonBody[HideCharge]).out(jsonBody[HiddenCharge]).errorOut(ApiError.output)
+    val hide: Secured[PaymentFilters, HiddenCharge] =
+      secureEndpoint.post.in("subscriptions" / "hidden").in(jsonBody[PaymentFilters]).out(jsonBody[HiddenCharge]).errorOut(ApiError.output)
 
     val unhide: Secured[HiddenChargeId, Unit] =
       secureEndpoint.delete.in("subscriptions" / "hidden" / path[HiddenChargeId]("id")).errorOut(ApiError.output)
@@ -552,6 +532,7 @@ object Endpoints {
     jobs.list,
     jobs.get,
     transactions.list,
+    transactions.uncategorizedCount,
     transactions.months,
     transactions.setCategory,
     transactions.setNote,
@@ -739,35 +720,15 @@ object Endpoints {
     }
 
     object transactions {
-      val list: Client[
-        (
-            Option[String],
-            Option[String],
-            Option[String],
-            Option[Boolean],
-            Option[String],
-            Option[Boolean],
-            Option[Int],
-            Option[String],
-            Option[String],
-            Option[String],
-        ),
-        TransactionListResponse,
-      ] =
+      val list: Client[TransactionQuery, TransactionListResponse] =
         baseEndpoint.get
           .in("transactions")
-          .in(query[Option[String]]("accountUid"))
-          .in(query[Option[String]]("month"))
-          .in(query[Option[String]]("category"))
-          .in(query[Option[Boolean]]("hideInternal"))
-          .in(query[Option[String]]("sort"))
-          .in(query[Option[Boolean]]("asc"))
-          .in(query[Option[Int]]("limit"))
-          .in(query[Option[String]]("q"))
-          .in(query[Option[String]]("tag"))
-          .in(query[Option[String]]("subscription"))
+          .in(TransactionQuery.input)
           .out(jsonBody[TransactionListResponse])
           .errorOut(ApiError.output)
+
+      val uncategorizedCount: Client[Unit, Int] =
+        baseEndpoint.get.in("transactions" / "uncategorized-count").out(jsonBody[Int]).errorOut(ApiError.output)
 
       val months: Client[Unit, List[String]] =
         baseEndpoint.get.in("transactions" / "months").out(jsonBody[List[String]]).errorOut(ApiError.output)
@@ -843,8 +804,8 @@ object Endpoints {
       val hidden: Client[Unit, List[HiddenCharge]] =
         baseEndpoint.get.in("subscriptions" / "hidden").out(jsonBody[List[HiddenCharge]]).errorOut(ApiError.output)
 
-      val hide: Client[HideCharge, HiddenCharge] =
-        baseEndpoint.post.in("subscriptions" / "hidden").in(jsonBody[HideCharge]).out(jsonBody[HiddenCharge]).errorOut(ApiError.output)
+      val hide: Client[PaymentFilters, HiddenCharge] =
+        baseEndpoint.post.in("subscriptions" / "hidden").in(jsonBody[PaymentFilters]).out(jsonBody[HiddenCharge]).errorOut(ApiError.output)
 
       val unhide: Client[HiddenChargeId, Unit] =
         baseEndpoint.delete.in("subscriptions" / "hidden" / path[HiddenChargeId]("id")).errorOut(ApiError.output)

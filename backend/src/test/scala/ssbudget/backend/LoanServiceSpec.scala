@@ -16,25 +16,13 @@ class LoanServiceSpec extends RepositorySpec {
   private val clock = AppClock.fixed(Instant.parse("2026-03-10T12:00:00Z"))
 
   private def tx(id: String, cents: Long, day: String, text: String, internal: Boolean = false): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("c"),
-      "uid",
-      Some(id),
+    bankTransaction(
       id,
       cents,
-      Currency.PLN,
-      TransactionStatus.Booked,
       Instant.parse(s"${day}T00:00:00Z"),
-      None,
-      None,
-      Some(text),
-      None,
-      None,
-      "{}",
-      Instant.parse("2026-03-01T00:00:00Z"),
-      internal,
-      None,
+      remittance = Some(text),
+      importedAt = Instant.parse("2026-03-01T00:00:00Z"),
+      internal = internal,
     )
 
   private def setup(txs: BankTransaction*): IO[(Repositories, LoanService)] = {

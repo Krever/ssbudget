@@ -152,6 +152,18 @@ trait E2ESpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll with Befo
   protected def selectedOptionTexts(parent: WebElement): List[String] =
     parent.findElements(By.cssSelector("option")).asScala.toList.filter(_.isSelected).map(_.getText)
 
+  /** Sets a date field. Typed keys depend on the language of the browser, so the value is set and the events of a typed one are sent. */
+  protected def setDate(field: WebElement, day: java.time.LocalDate): Unit = {
+    val _ = driver
+      .asInstanceOf[org.openqa.selenium.JavascriptExecutor]
+      .executeScript(
+        "arguments[0].value = arguments[1];" +
+          "['input', 'change'].forEach(e => arguments[0].dispatchEvent(new Event(e, {bubbles: true})));",
+        field,
+        day.toString,
+      )
+  }
+
   /** Assert nothing under `parent` matches `locator`.
     *
     * Do NOT write this as a bare `findElements(...) shouldBe empty`: with an implicit wait set, Selenium keeps retrying until the timeout before

@@ -34,25 +34,14 @@ class PeriodArchiveServiceSpec extends RepositorySpec {
     BalanceSnapshot(BalanceSnapshotId(id), account.id, cents, account.currency, Instant.parse(at))
 
   private def tx(id: String, cents: Long, day: String, category: Option[CategoryId], importedAt: String): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("c"),
-      "uid",
-      Some(id),
+    bankTransaction(
       id,
       cents,
-      Currency.PLN,
-      TransactionStatus.Booked,
       Instant.parse(s"${day}T00:00:00Z"),
-      Some("Shop"),
-      None,
-      None,
-      None,
-      category,
-      "{}",
-      Instant.parse(importedAt),
-      false,
-      category.map(_ => CategorySource.Manual),
+      counterpartyName = Some("Shop"),
+      categoryId = category,
+      importedAt = Instant.parse(importedAt),
+      categorySource = category.map(_ => CategorySource.Manual),
     )
 
   /** The data of the spec, with the history started on 1 January 2026. */

@@ -2,18 +2,19 @@ package ssbudget.frontend.pages
 
 import cats.syntax.all.*
 import com.raquo.laminar.api.L.*
-import ssbudget.frontend.components.{Loading, LoadingState, TransactionDrillDown}
+import ssbudget.frontend.components.{Loading, LoadingState, SortHeader, TransactionDrillDown}
 import ssbudget.frontend.services.{ApiClient, DataService, Notices}
 import ssbudget.frontend.Page
 import ssbudget.frontend.util.SubscriptionText.Column
 import ssbudget.frontend.util.{Formatting, MoneyFormatter, SubscriptionText}
-import ssbudget.shared.api.{HideCharge, SubscriptionList, TransactionListResponse}
+import ssbudget.shared.api.{SubscriptionList, TransactionListResponse, TransactionQuery}
 // Laminar has a `Subscription` of its own.
 import ssbudget.shared.model.{Subscription as NamedSubscription, *}
 
 import java.time.LocalDate
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
+import scala.scalajs.js
 import scala.util.Try
 
 /** The subscriptions that the user named, with their figures from the bank entries, and under them the charges that no subscription holds. Every edit
@@ -86,17 +87,23 @@ final private class SubscriptionsPage(apiClient: ApiClient, page: Page.Subscript
 
   /** The bank entries of each unfolded row. */
   private val unfolded    = new TransactionDrillDown.Unfolded[SubscriptionId](id =>
-    apiClient.transactions
-      .query(None, None, None, hideInternal = true, "date", asc = false, Some(drillDownRows + 1), None, subscription = Some(id.value)),
+    apiClient.transactions.query(TransactionQuery(hideInternal = true, limit = Some(drillDownRows + 1), subscription = Some(id))),
   )
-  private val showEnded   = Var(false)
   private val showStopped = Var(false)
 
-  // The row that the link names comes into view one time, not at each redraw.
-  private var scrolled = false
-  private var linkRead = false
+  /** The subscriptions in the order of the table: the current ones, and those that ended. */
+  private val ordered: Signal[(List[SubscriptionState], List[SubscriptionState])] =
+    list.signal.combineWith(sorting.signal).map { case (state, by, ascending) =>
+      SubscriptionText.sorted(state.map(_.subscriptions).getOrElse(Nil), by, ascending).partition(_.status != SubscriptionStatus.Ended)
+    }
 
-  /** The open form, made one time for each opening: the table is drawn again when a row unfolds or the data arrives, and the typed text must stay. */
+  /** Are the ended ones unfolded? None = the user did not say: then they are when the link names one of them. */
+  private val endedChoice                = Var(Option.empty[Boolean])
+  private val showEnded: Signal[Boolean] = endedChoice.signal.combineWith(ordered).map { case (choice, _, ended) =>
+    choice.getOrElse(ended.exists(s => page.open.contains(s.subscription.id.value)))
+  }
+
+  /** The open form, made one time for each opening, so that the typed text stays while the table changes around it. */
   private val form: Signal[Option[OpenForm]] = editing.signal.map {
     case Editing.Nothing      => None
     case Editing.New(initial) => Some(OpenForm(Place.Top, formRow(None, initial)))
@@ -143,13 +150,6 @@ final private class SubscriptionsPage(apiClient: ApiClient, page: Page.Subscript
         loadList()
         loadProposals()
       },
-      // When the one that the link names ended, the ended ones unfold too, one time.
-      list.signal --> {
-        case LoadingState.Loaded(l) if !linkRead =>
-          linkRead = true
-          if l.subscriptions.exists(s => page.open.contains(s.subscription.id.value) && s.status == SubscriptionStatus.Ended) then showEnded.set(true)
-        case _                                   => ()
-      },
       h4("Subscriptions"),
       listCard,
       chargesCard,
@@ -195,27 +195,17 @@ final private class SubscriptionsPage(apiClient: ApiClient, page: Page.Subscript
               th(),
             ),
           ),
+          tbody(children <-- list.signal.combineWith(form).map(topRows)),
+          children <-- ordered.map(_._1).split(_.subscription.id)((id, _, state) => entry(id, state)),
           tbody(
-            children <-- list.signal
-              .combineWith(form)
-              .combineWith(unfolded.signal)
-              .combineWith(showEnded.signal)
-              .combineWith(sorting.signal)
-              .map {
-                case (LoadingState.Loading, _, _, _, _, _)                          => List(messageRow("Loading…"))
-                case (LoadingState.Error(message), _, _, _, _, _)                   => List(messageRow(message))
-                case (LoadingState.Loaded(l), edit, open, withEnded, by, ascending) =>
-                  val (ended, current) = SubscriptionText.sorted(l.subscriptions, by, ascending).partition(_.status == SubscriptionStatus.Ended)
-                  val newRow           = edit.collect { case OpenForm(Place.Top, element) => element }.toList
-                  val none             =
-                    if l.subscriptions.isEmpty && newRow.isEmpty then List(
-                      messageRow("No subscriptions yet. Add one from the charges below, or with the assistant (the prompt review_subscriptions)."),
-                    )
-                    else Nil
-                  val shown            = current.flatMap(rowsOf(_, edit, open))
-                  newRow ++ none ++ shown ++ fold("ended", showEnded, withEnded, columns, s"${ended.size} ended", ended)(rowsOf(_, edit, open))
-              },
+            children <-- ordered.combineWith(showEnded).map { case (_, ended, open) =>
+              foldLine("ended", () => endedChoice.set(Some(!open)), open, columns, s"${ended.size} ended", ended.size).toList
+            },
           ),
+          children <-- ordered
+            .combineWith(showEnded)
+            .map { case (_, ended, open) => if open then ended else Nil }
+            .split(_.subscription.id)((id, _, state) => entry(id, state)),
         ),
       ),
       div(
@@ -224,51 +214,77 @@ final private class SubscriptionsPage(apiClient: ApiClient, page: Page.Subscript
       ),
     )
 
-  /** The head of a column that sorts: the first click on a column takes its usual direction, the next one turns it. */
+  /** What is above the subscriptions: the form of a new one, or why there are none. */
+  private def topRows(state: LoadingState[SubscriptionList], edit: Option[OpenForm]): List[HtmlElement] = state match {
+    case LoadingState.Loading        => List(messageRow("Loading…"))
+    case LoadingState.Error(message) => List(messageRow(message))
+    case LoadingState.Loaded(l)      =>
+      edit match {
+        case Some(OpenForm(Place.Top, form)) => List(form)
+        case _ if l.subscriptions.isEmpty    =>
+          List(messageRow("No subscriptions yet. Add one from the charges below, or with the assistant (the prompt review_subscriptions)."))
+        case _                               => Nil
+      }
+  }
+
+  /** The first click on a column takes its usual direction, the next one turns it. */
   private def sortable(column: Column, text: String, classes: String, hint: String = ""): HtmlElement =
-    th(
-      cls              := s"clickable user-select-none text-nowrap $classes",
-      dataAttr("sort") := column.toString,
-      title            := hint,
-      onClick --> { _ => sorting.update { case (now, asc) => if now == column then (now, !asc) else (column, column.startsAscending) } },
+    SortHeader(
       text,
-      child.text <-- sorting.signal.map { case (now, asc) => if now != column then "" else if asc then " ▲" else " ▼" },
-    )
+      classes,
+      sorting.signal.map { case (now, ascending) => Option.when(now == column)(ascending) },
+      () => sorting.update { case (now, ascending) => if now == column then (now, !ascending) else (column, column.startsAscending) },
+    ).amend(dataAttr("sort") := column.toString, title := hint)
 
   private def messageRow(text: String, span: Int = columns): HtmlElement = tr(td(colSpan := span, cls := "text-muted small", text))
 
-  /** A line that unfolds the rows under it; nothing when there is no row. */
-  private def fold[A](key: String, state: Var[Boolean], open: Boolean, span: Int, text: String, items: List[A])(
-      rows: A => List[HtmlElement],
-  ): List[HtmlElement] =
-    if items.isEmpty then Nil
-    else
-      messageRow(s"${if open then "▾" else "▸"} $text", span)
-        .amend(cls := "clickable", dataAttr("toggle") := key, onClick --> { _ => state.update(!_) }) ::
-        (if open then items.flatMap(rows) else Nil)
+  /** A line that unfolds the rows under it; None when there is no row. */
+  private def foldLine(key: String, toggle: () => Unit, open: Boolean, span: Int, text: String, rows: Int): Option[HtmlElement] =
+    Option.when(rows > 0)(
+      messageRow(s"${if open then "▾" else "▸"} $text", span).amend(cls := "clickable", dataAttr("toggle") := key, onClick --> { _ => toggle() }),
+    )
 
-  private def rowsOf(
-      s: SubscriptionState,
-      edit: Option[OpenForm],
-      open: Map[SubscriptionId, LoadingState[TransactionListResponse]],
-  ): List[HtmlElement] = {
-    val id    = s.subscription.id
-    val under = open.get(id).map(paymentsRow(s, _)).toList
-    edit match {
-      case Some(OpenForm(Place.InPlaceOf(`id`), form)) => List(form)
-      case Some(OpenForm(Place.Under(`id`), form))     => row(s, open.contains(id)) :: form :: under
-      case _                                           => row(s, open.contains(id)) :: under
-    }
+  /** One subscription as its own `<tbody>`: its row, the form that is open for it, and its payments when it is unfolded. It is made one time and then
+    * only changes, so a sort or a load of the list leaves the rest of the page as it is.
+    */
+  private def entry(id: SubscriptionId, changes: Signal[SubscriptionState]): HtmlElement = {
+    val state    = changes.distinct
+    val replaced = form.map {
+      case Some(OpenForm(Place.InPlaceOf(`id`), _)) => true
+      case _                                        => false
+    }.distinct
+    val ownForm  = form.map {
+      case Some(OpenForm(Place.InPlaceOf(`id`) | Place.Under(`id`), element)) => Some(element)
+      case _                                                                  => None
+    }.distinct
+    val payments = unfolded.signal.map(_.get(id)).distinct
+
+    tbody(
+      // The link from a transaction names it: it comes into view.
+      onMountCallback(ctx =>
+        if page.open.contains(id.value) then {
+          val _ = ctx.thisNode.ref.asInstanceOf[js.Dynamic].scrollIntoView(js.Dynamic.literal(block = "nearest"))
+        },
+      ),
+      child.maybe <-- replaced.map(Option.unless(_)(row(id, state))),
+      child.maybe <-- ownForm,
+      child.maybe <-- payments.combineWith(state).combineWith(replaced).map { case (found, s, hidden) =>
+        found.filterNot(_ => hidden).map(paymentsRow(s, _))
+      },
+    )
   }
 
-  private def row(s: SubscriptionState, open: Boolean): HtmlElement = {
-    val sub                      = s.subscription
+  private def row(id: SubscriptionId, state: Signal[SubscriptionState]): HtmlElement =
     tr(
-      cls                      := "clickable",
-      dataAttr("subscription") := sub.name,
-      onClick --> { _ => unfolded.toggle(sub.id) },
-      // The link from a transaction: its row comes into view.
-      onMountCallback(ctx => if page.open.contains(sub.id.value) && !scrolled then { scrolled = true; ctx.thisNode.ref.scrollIntoView(false) }),
+      cls := "clickable",
+      dataAttr("subscription") <-- state.map(_.subscription.name),
+      onClick --> { _ => unfolded.toggle(id) },
+      children <-- state.combineWith(unfolded.signal.map(_.contains(id)).distinct).map(cells),
+    )
+
+  private def cells(s: SubscriptionState, open: Boolean): List[HtmlElement] = {
+    val sub = s.subscription
+    List(
       td(
         s"${if open then "▾" else "▸"} ${sub.name}",
         SubscriptionText.mark(s).map { case (text, colour) => span(cls := s"badge ms-2 $colour", text) },
@@ -512,8 +528,10 @@ final private class SubscriptionsPage(apiClient: ApiClient, page: Page.Subscript
                   val (stopped, current) = all.partition(_.stopped(DataService.today))
                   val none               = if all.isEmpty then List(messageRow("Every regular payment has its subscription.", chargeColumns)) else Nil
                   none ++ current.map(chargeRow(_, mine)) ++
-                    fold("stopped", showStopped, open, chargeColumns, s"${stopped.size} stopped", stopped)(c => List(chargeRow(c, mine))) ++
-                    fold("hidden", showHidden, openHidden, chargeColumns, s"${not.size} hidden, no subscription", not)(h => List(hiddenRow(h)))
+                    foldLine("stopped", () => showStopped.update(!_), open, chargeColumns, s"${stopped.size} stopped", stopped.size) ++
+                    (if open then stopped.map(chargeRow(_, mine)) else Nil) ++
+                    foldLine("hidden", () => showHidden.update(!_), openHidden, chargeColumns, s"${not.size} hidden, no subscription", not.size) ++
+                    (if openHidden then not.map(hiddenRow) else Nil)
               },
           ),
         ),
@@ -526,7 +544,7 @@ final private class SubscriptionsPage(apiClient: ApiClient, page: Page.Subscript
 
   private def hiddenRow(h: HiddenCharge): HtmlElement =
     tr(
-      dataAttr("hidden-charge") := h.text,
+      dataAttr("hidden-charge") := h.id.value,
       td(colSpan := chargeColumns - 1, cls := "text-muted text-break", SubscriptionText.filters(h.filters)),
       td(
         cls      := "text-end text-nowrap",
@@ -579,7 +597,7 @@ final private class SubscriptionsPage(apiClient: ApiClient, page: Page.Subscript
           title      := "No subscription: do not propose it again",
           Loading.actionButton(
             "Hide",
-            () => apiClient.subscriptions.hide(HideCharge(c.text, c.filters)).map(_ => loadProposals()),
+            () => apiClient.subscriptions.hide(c.filters).map(_ => loadProposals()),
             "btn btn-link btn-sm p-0 ms-2",
           ),
         ),

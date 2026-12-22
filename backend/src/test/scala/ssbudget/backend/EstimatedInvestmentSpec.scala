@@ -18,25 +18,15 @@ class EstimatedInvestmentSpec extends RepositorySpec {
   private val ikze  = CategoryId("ikze")
 
   private def deposit(id: String, day: String): BankTransaction =
-    BankTransaction(
-      BankTransactionId(id),
-      BankConnectionId("c"),
-      "uid-spend",
-      Some(id),
+    bankTransaction(
       id,
       -50000L,
-      Currency.PLN,
-      TransactionStatus.Booked,
       Instant.parse(s"${day}T00:00:00Z"),
-      Some("Emerytura 2045 IKZE"),
-      None,
-      None,
-      None,
-      Some(ikze),
-      "{}",
-      Instant.parse("2026-03-01T00:00:00Z"),
-      false,
-      Some(CategorySource.Manual),
+      ebAccountUid = "uid-spend",
+      counterpartyName = Some("Emerytura 2045 IKZE"),
+      categoryId = Some(ikze),
+      importedAt = Instant.parse("2026-03-01T00:00:00Z"),
+      categorySource = Some(CategorySource.Manual),
     )
 
   /** An open period from 1 January; the account "IKZE" made with 5,000.00 on 1 January; deposits of 500.00 on 5 January and 4 February. */

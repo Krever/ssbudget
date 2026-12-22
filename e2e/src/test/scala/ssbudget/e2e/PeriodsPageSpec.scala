@@ -1,6 +1,6 @@
 package ssbudget.e2e
 
-import org.openqa.selenium.{By, JavascriptExecutor, WebElement}
+import org.openqa.selenium.{By, WebElement}
 
 import java.time.{LocalDate, ZoneOffset}
 import scala.jdk.CollectionConverters.*
@@ -157,14 +157,7 @@ class PeriodsPageSpec extends E2ESpec {
   /** Date inputs are typed segment-by-segment in a locale-dependent order, so `sendKeys` is unreliable. Set the value and fire the event Laminar
     * actually listens for.
     */
-  private def setExpectedEnd(isoDate: String): Unit =
-    driver
-      .asInstanceOf[JavascriptExecutor]
-      .executeScript(
-        "arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('change', { bubbles: true }));",
-        expectedEndInput(),
-        isoDate,
-      )
+  private def setExpectedEnd(isoDate: String): Unit = setDate(expectedEndInput(), java.time.LocalDate.parse(isoDate))
 
   private def statValue(label: String): String =
     findCardByDiv("Current Period").findElement(By.xpath(s".//div[text()='$label']/following-sibling::div")).getText
