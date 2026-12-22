@@ -32,6 +32,9 @@ object Formatting {
   /** A calendar day without the year (e.g. "Nov 10"). */
   def formatDay(day: LocalDate): String = shortDateFormatter.format(day)
 
+  /** A calendar day, with its year only when that is not the year of `today`. */
+  def formatDay(day: LocalDate, today: LocalDate): String = if day.getYear == today.getYear then formatDay(day) else dateFormatter.format(day)
+
   def formatDateShort(instant: Instant): String = {
     val localDate = instant.atZone(zone).toLocalDate
     shortDateFormatter.format(localDate)

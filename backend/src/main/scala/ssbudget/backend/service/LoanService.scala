@@ -59,6 +59,13 @@ final class LoanService(repos: Repositories, clock: AppClock) {
   def preview(paymentText: String): IO[List[TransactionSearchRow]] =
     outflows.map(rows => matching(paymentText, rows).sortBy(_.bookedAt.toEpochMilli))
 
+  /** The entries that are a payment of any loan. */
+  def instalmentIds: IO[Set[BankTransactionId]] =
+    repos.loans.findAll.flatMap { loans =>
+      if loans.isEmpty then IO.pure(Set.empty)
+      else outflows.map(rows => loans.flatMap(l => matching(l.paymentText, rows)).map(_.id).toSet)
+    }
+
   def create(
       name: String,
       currency: Currency,

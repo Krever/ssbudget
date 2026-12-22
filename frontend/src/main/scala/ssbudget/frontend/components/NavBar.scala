@@ -41,6 +41,7 @@ object NavBar {
             navItem(Page.Periods, "Periods", isOpen),
             navItem(Page.Banking, "Banking", isOpen),
             navItem(Page.Transactions(), "Transactions", isOpen),
+            navItem(Page.Subscriptions(), "Subscriptions", isOpen),
             child <-- AnalyticsState.enabled.map(if _ then navItem(Page.Analytics, "Analytics", isOpen) else emptyNode),
           ),
           ul(

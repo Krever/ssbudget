@@ -39,6 +39,10 @@ object TransactionSeed {
   def monthsAgo(n: Int): Instant =
     java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusMonths(n.toLong).withDayOfMonth(15).atStartOfDay(java.time.ZoneOffset.UTC).toInstant
 
+  /** The start of the day `n` days ago. */
+  def daysAgo(n: Int): Instant =
+    java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(n.toLong).atStartOfDay(java.time.ZoneOffset.UTC).toInstant
+
   /** An instant inside the previous calendar month. */
   def lastMonth: Instant = monthsAgo(1)
 

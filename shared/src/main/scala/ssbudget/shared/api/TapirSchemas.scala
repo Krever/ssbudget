@@ -16,6 +16,8 @@ object TapirSchemas {
   given Schema[CategoryId]           = Schema.string.map[CategoryId]((s: String) => Some(CategoryId(s)))(_.value)
   given Schema[TagId]                = Schema.string.map[TagId]((s: String) => Some(TagId(s)))(_.value)
   given Schema[LoanId]               = Schema.string.map[LoanId]((s: String) => Some(LoanId(s)))(_.value)
+  given Schema[SubscriptionId]       = Schema.string.map[SubscriptionId]((s: String) => Some(SubscriptionId(s)))(_.value)
+  given Schema[HiddenChargeId]       = Schema.string.map[HiddenChargeId]((s: String) => Some(HiddenChargeId(s)))(_.value)
   given Schema[ClassificationRuleId] = Schema.string.map[ClassificationRuleId]((s: String) => Some(ClassificationRuleId(s)))(_.value)
   given Schema[ImportJobId]          = Schema.string.map[ImportJobId]((s: String) => Some(ImportJobId(s)))(_.value)
 
@@ -24,6 +26,8 @@ object TapirSchemas {
   given Schema[ConnectionStatus]     = Schema.derivedEnumeration[ConnectionStatus].defaultStringBased
   given Schema[AccountRole]          = Schema.derivedEnumeration[AccountRole].defaultStringBased
   given Schema[LoanInterestBasis]    = Schema.derivedEnumeration[LoanInterestBasis].defaultStringBased
+  given Schema[SubscriptionCadence]  = Schema.derivedEnumeration[SubscriptionCadence].defaultStringBased
+  given Schema[SubscriptionStatus]   = Schema.derivedEnumeration[SubscriptionStatus].defaultStringBased
   given Schema[BalanceSource]        = Schema.derivedEnumeration[BalanceSource].defaultStringBased
   given Schema[BankLinkTarget]       = Schema.derived[BankLinkTarget]
   given Schema[TransactionStatus]    = Schema.derivedEnumeration[TransactionStatus].defaultStringBased
@@ -53,6 +57,7 @@ object TapirSchemas {
   given Schema[BankAccountLink]     = Schema.derived[BankAccountLink]
   given Schema[CardGroup]           = Schema.derived[CardGroup]
   given Schema[Category]            = Schema.derived[Category]
+  given Schema[SubscriptionLink]    = Schema.derived[SubscriptionLink]
   given Schema[BankTransaction]     = Schema.derived[BankTransaction]
 
   // DTO types
@@ -85,6 +90,17 @@ object TapirSchemas {
   given Schema[Loan]                       = Schema.derived[Loan]
   given Schema[LoanStatement]              = Schema.derived[LoanStatement]
   given Schema[LoanState]                  = Schema.derived[LoanState]
+  given Schema[PaymentFilter]              = Schema.derived[PaymentFilter]
+  given Schema[PaymentFilters]             = Schema.schemaForIterable[PaymentFilter, List].map(l => PaymentFilters.of(l).toOption)(_.toList)
+  given Schema[SubscriptionSettings]       = Schema.derived[SubscriptionSettings]
+  given Schema[Subscription]               = Schema.derived[Subscription]
+  given Schema[SubscriptionPayment]        = Schema.derived[SubscriptionPayment]
+  given Schema[SubscriptionState]          = Schema.derived[SubscriptionState]
+  given Schema[SubscriptionList]           = Schema.derived[SubscriptionList]
+  given Schema[SetSubscriptionEnd]         = Schema.derived[SetSubscriptionEnd]
+  given Schema[HiddenCharge]               = Schema.derived[HiddenCharge]
+  given Schema[HideCharge]                 = Schema.derived[HideCharge]
+  given Schema[UnlistedCharge]             = Schema.derived[UnlistedCharge]
   given Schema[CreateCategory]             = Schema.derived[CreateCategory]
   given Schema[UpdateCategory]             = Schema.derived[UpdateCategory]
   given Schema[MonthlySpend]               = Schema.derived[MonthlySpend]
@@ -112,6 +128,7 @@ object TapirSchemas {
   given Schema[PeriodDashboard]               = Schema.derived[PeriodDashboard]
   given Schema[SetPeriodExpectedEndRequest]   = Schema.derived[SetPeriodExpectedEndRequest]
   given Schema[SetPeriodPlannedSavingRequest] = Schema.derived[SetPeriodPlannedSavingRequest]
+  given Schema[SetPeriodNoteRequest]          = Schema.derived[SetPeriodNoteRequest]
 
   // Analytics DTOs
   given Schema[AnalyticsConfig] = Schema.derived[AnalyticsConfig]

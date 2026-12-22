@@ -1,5 +1,6 @@
 package ssbudget.backend.db.repository
 
+import cats.data.NonEmptyList
 import cats.effect.IO
 import cats.implicits.*
 import doobie.*
@@ -21,6 +22,7 @@ final case class TransactionFilter(
     category: Option[String] = None,
     hideInternal: Boolean = false,
     tag: Option[TagId] = None,
+    ids: Option[List[BankTransactionId]] = None, // only these
 )
 
 /** One candidate row for the search scan: [[text]] is every searchable field concatenated, still unfolded (the matcher folds it), and the rest is
@@ -258,6 +260,7 @@ class BankTransactionRepositoryImpl(xa: Transactor[IO]) extends BankTransactionR
         case cid                          => fr"category_id = ${CategoryId(cid)}"
       },
       Option.when(filter.hideInternal)(fr"is_internal = 0"),
+      filter.ids.map(ids => NonEmptyList.fromList(ids).fold(fr"0 = 1")(Fragments.in(fr"id", _))),
       filter.tag.map(t => fr"EXISTS (SELECT 1 FROM transaction_tags tt WHERE tt.transaction_id = bank_transactions.id AND tt.tag_id = $t)"),
     ).flatten
     if conds.isEmpty then Fragment.empty else fr"WHERE" ++ conds.reduce(_ ++ fr"AND" ++ _)

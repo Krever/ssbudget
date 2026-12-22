@@ -26,6 +26,7 @@ final case class Repositories(
     tags: TagRepository,
     settingsHistory: SettingsHistoryRepository,
     loans: LoanRepository,
+    subscriptions: SubscriptionRepository,
 )
 
 object Repositories {
@@ -52,6 +53,7 @@ object Repositories {
       tags = new TagRepositoryImpl(xa),
       settingsHistory = new SettingsHistoryRepositoryImpl(xa),
       loans = new LoanRepositoryImpl(xa),
+      subscriptions = new SubscriptionRepositoryImpl(xa),
     )
   }
 }

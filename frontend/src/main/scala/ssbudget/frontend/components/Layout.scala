@@ -29,6 +29,7 @@ object Layout {
       case Page.Banking            => BankingPage(apiClient)
       case Page.BankingCallback    => BankingCallbackPage(apiClient)
       case t: Page.Transactions    => TransactionsPage(apiClient, t)
+      case s: Page.Subscriptions   => SubscriptionsPage(apiClient, s)
       case Page.Analytics          => AnalyticsPage(apiClient)
       case Page.Settings           => SettingsPage(apiClient)
       case Page.NotFound           => NotFoundPage()

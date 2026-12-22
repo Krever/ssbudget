@@ -10,6 +10,7 @@ import org.scalatest.matchers.should.Matchers
 import ssbudget.backend.db.DoobieMeta.given
 import ssbudget.backend.db.{Database, Repositories}
 import ssbudget.backend.service.{AppClock, PeriodService, RateTable}
+import ssbudget.shared.api.ApiError
 import ssbudget.shared.model.*
 
 import java.nio.file.Files
@@ -311,6 +312,40 @@ class PeriodServiceSpec extends AsyncFreeSpec with AsyncIOSpec with Matchers {
       .query[(String, Option[String], Int)]
       .to[List]
       .transact(xa)
+
+  "The note of a period" - {
+    "is stored trimmed, a blank text removes it, and an unknown period is refused" in {
+      withDatabase(lifecycleSeed) { (service, repos, _) =>
+        val id = PeriodId("open")
+        for {
+          set     <- service.setNote(id, Some("  Wedding in Lublin,\ncar repair "))
+          stored  <- repos.periods.findById(id)
+          cleared <- service.setNote(id, Some("   "))
+          after   <- repos.periods.findById(id)
+          unknown <- service.setNote(PeriodId("nope"), Some("x"))
+        } yield {
+          set.toOption.flatMap(_.note) shouldBe Some("Wedding in Lublin,\ncar repair")
+          stored shouldBe set.toOption
+          cleared.toOption.map(_.note) shouldBe Some(None)
+          after.flatMap(_.note) shouldBe None
+          unknown.left.toOption shouldBe Some(ApiError.notFound("Period not found: nope"))
+        }
+      }
+    }
+
+    "stays with its period when the next one starts" in {
+      withDatabase(lifecycleSeed) { (service, repos, _) =>
+        for {
+          _       <- service.setNote(PeriodId("open"), Some("Wedding"))
+          started <- service.startNew(None)
+          old     <- repos.periods.findById(PeriodId("open"))
+        } yield {
+          started.toOption.map(_.note) shouldBe Some(None)
+          old.flatMap(_.note) shouldBe Some("Wedding")
+        }
+      }
+    }
+  }
 
   "Starting a new period" - {
     "closes the open period at the same instant, and carries the planned saving" in {

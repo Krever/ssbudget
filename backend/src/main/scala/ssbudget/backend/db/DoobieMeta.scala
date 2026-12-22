@@ -24,6 +24,8 @@ object DoobieMeta {
   given Meta[ImportJobId]          = Meta[String].timap(ImportJobId.apply)(_.value)
   given Meta[TagId]                = Meta[String].timap(TagId.apply)(_.value)
   given Meta[LoanId]               = Meta[String].timap(LoanId.apply)(_.value)
+  given Meta[SubscriptionId]       = Meta[String].timap(SubscriptionId.apply)(_.value)
+  given Meta[HiddenChargeId]       = Meta[String].timap(HiddenChargeId.apply)(_.value)
 
   // Value types
   given Meta[Currency] = Meta[String].timap(Currency.apply)(_.code)
@@ -32,6 +34,7 @@ object DoobieMeta {
 
   given Meta[AccountRole]          = Meta[String].tiemap(AccountRole.fromString)(AccountRole.asString)
   given Meta[LoanInterestBasis]    = Meta[String].tiemap(LoanInterestBasis.fromString)(LoanInterestBasis.asString)
+  given Meta[SubscriptionCadence]  = Meta[String].tiemap(SubscriptionCadence.fromString)(SubscriptionCadence.asString)
   given Meta[BalanceSource]        = Meta[String].tiemap(BalanceSource.fromString)(BalanceSource.asString)
   given Meta[TransactionStatus]    = Meta[String].tiemap(TransactionStatus.fromString)(TransactionStatus.asString)
   given Meta[CategorySource]       = Meta[String].tiemap(CategorySource.fromString)(CategorySource.asString)
@@ -43,6 +46,9 @@ object DoobieMeta {
   // A rule's criteria list is stored as a single JSON column.
   given Meta[List[RuleCriterion]] =
     Meta[String].tiemap(s => decode[List[RuleCriterion]](s).leftMap(_.getMessage))(_.asJson.noSpaces)
+
+  // The filters of a subscription or of a hidden charge are a single JSON column.
+  given Meta[PaymentFilters] = Meta[String].tiemap(s => decode[PaymentFilters](s).leftMap(_.getMessage))(_.asJson.noSpaces)
 
   // BankLinkTarget spans two columns: (link_target_kind, link_target_id).
   given Read[BankLinkTarget] =

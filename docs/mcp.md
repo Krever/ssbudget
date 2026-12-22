@@ -1,4 +1,4 @@
-# MCP server: categorization, tags, loans, investments and budgets
+# MCP server: categorization, tags, loans, investments, budgets and subscriptions
 
 The backend has an MCP endpoint at `/mcp`. An assistant (Claude Code, for example) uses it to categorize bank transactions with you:
 it reads a batch of uncategorized transactions, proposes rules and manual categories, waits for your confirmation, applies them, and
@@ -26,9 +26,9 @@ client that uses it loses access with its next request. Make one token for each 
 
 ## What the server gives
 
-Four prompts: `categorize_transactions` (`CategorizationGuide`), `tag_transactions` (`TaggingGuide`), `set_up_from_statement` (`LoansGuide`:
-set up or update loans and estimated investments from a statement that you give) and `set_up_budget` (`BudgetGuide`: a planned spend or a
-planned income). The server is put together in `McpGuide`.
+Five prompts: `categorize_transactions` (`CategorizationGuide`), `tag_transactions` (`TaggingGuide`), `set_up_from_statement` (`LoansGuide`:
+set up or update loans and estimated investments from a statement that you give), `set_up_budget` (`BudgetGuide`: a planned spend or a
+planned income) and `review_subscriptions` (`SubscriptionsGuide`: name the regular charges, find what stopped or changed its price). The server is put together in `McpGuide`.
 
 | Tool                 | Writes | Function                                                                                   |
 |----------------------|--------|--------------------------------------------------------------------------------------------|
@@ -60,6 +60,14 @@ planned income). The server is put together in `McpGuide`.
 | `list_budgets`       | no     | Each category's budget settings, and this period's figures of a budget                      |
 | `set_category_budget` | yes   | Type (steady, bill, subscription, none), method (average, median, fixed amount + direction)  |
 | `set_budget_remaining` | yes  | What a budget still expects in the current period, by hand (0 = "Paid" / "Received")       |
+| `list_subscriptions` | no     | The named subscriptions: price, last and next payment, state, and the cost of a month        |
+| `list_unlisted_charges` | no  | Regular payments of no subscription, any category, with the filters to add them            |
+| `preview_subscription_payments` | no | The payments that some filters match                                                  |
+| `create_subscription` | yes   | Name, filters (bank text, exact amount for a shared text), monthly or yearly, note, ended on |
+| `update_subscription` | yes   | Any of these; `endedOn` marks it ended, null makes it active again                           |
+| `delete_subscription` | yes   | Removes the entry of the list; the transactions stay                                        |
+| `hide_unlisted_charge` | yes  | A regular payment that is no subscription is not proposed again                             |
+| `unhide_charge`       | yes   | Takes that back                                                                             |
 | `link_transfer_category` | yes | A category as the transfer category of an INVESTMENT account (`preview: true` writes nothing; `since` backdates the link and the account) |
 
 The category writes go through `CategorizationService`, and the tag writes through `TagService`: the same code as the web UI. A tag
@@ -84,7 +92,7 @@ The endpoint is a second door into an internet-facing app, so it is built to be 
   one line a minute at most, with the client address.
 - **No browser access.** A request with an `Origin` header is refused (the DNS-rebinding guard of the MCP specification), and there are
   no CORS headers. Because cookies are not read, a web page cannot use your login against this endpoint.
-- **Least privilege.** The token gives the twenty-nine tools above and nothing else: no bank-fed balances, no periods, no database export or
+- **Least privilege.** The token gives the tools above and nothing else: no bank-fed balances, no periods, no database export or
   import, no reset, no category, tag, loan or account delete. The raw bank payload of a transaction (`rawJson`) is not returned.
 - **What a token can read and write** (the owner's decision of 2026-11-30, when tags came): it reads ANY transaction, of any date, with
   no limit on the range; it writes categories, rules and tags. The tags have no effect on the budgets or on free money.
@@ -94,6 +102,8 @@ The endpoint is a second door into an internet-facing app, so it is built to be 
   bank-fed balance.
 - **Budgets** (the owner's decision of 2026-12-02: "add missing tools to mcp", for a planned income): a token reads and sets the budget
   settings of a category, and sets the remaining amount of a budget in the current period. It cannot delete a category.
+- **Subscriptions** (the owner's decision of 2026-12-22: "the same edits should be possible in app and through mcp"): a token reads, makes, changes and
+  deletes the entries of the list of subscriptions. They are names on top of the transactions, with no effect on a budget or on free money.
 - **Database import.** An imported database brings its own `mcp_tokens` table: tokens of the imported file work, and the tokens
   that existed before are gone.
 - **Limits.** POST only, one JSON-RPC message per request, body at most 256 kB, at most 100 assignments or tag links per call, at most

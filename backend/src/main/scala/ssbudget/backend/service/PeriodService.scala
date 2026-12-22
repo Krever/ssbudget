@@ -10,7 +10,7 @@ import ssbudget.shared.model.*
 import java.time.{Instant, LocalDate, ZoneOffset}
 import java.util.UUID
 
-/** The periods: their lifecycle (start, expected end, planned saving) and what the Periods page and the Dashboard report about them. */
+/** The periods: their lifecycle (start, expected end, planned saving, note) and what the Periods page and the Dashboard report about them. */
 class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
 
   import PeriodService.*
@@ -36,6 +36,15 @@ class PeriodService(repos: Repositories, clock: AppClock = AppClock.system) {
           repos.periods.updatePlannedSaving(id, plannedSavingCents).as(Right(existing.copy(plannedSavingCents = plannedSavingCents)))
       }
     }
+
+  /** Write the note of a period, open or closed. The text is trimmed, and a blank one removes the note. */
+  def setNote(id: PeriodId, note: Option[String]): IO[Either[ApiError, Period]] = {
+    val cleaned = note.map(_.trim).filter(_.nonEmpty)
+    repos.periods.findById(id).flatMap {
+      case None           => IO.pure(Left(ApiError.notFound(s"Period not found: ${id.value}")))
+      case Some(existing) => repos.periods.updateNote(id, cleaned).as(Right(existing.copy(note = cleaned)))
+    }
+  }
 
   /** Close the open period and open the next one, in one transaction: there is never a moment with no open period, or with two.
     *

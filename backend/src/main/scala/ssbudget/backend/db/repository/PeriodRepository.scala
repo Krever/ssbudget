@@ -16,6 +16,7 @@ trait PeriodRepository {
   def findAll: IO[List[Period]]
   def updateExpectedEnd(id: PeriodId, expectedEnd: LocalDate): IO[Unit]
   def updatePlannedSaving(id: PeriodId, plannedSavingCents: Long): IO[Unit]
+  def updateNote(id: PeriodId, note: Option[String]): IO[Unit]
   def close(id: PeriodId, endedAt: Instant): IO[Unit]
 
   /** Close `closing` (when there is an open period) at `at`, and create `next`, in ONE transaction. */
@@ -25,30 +26,24 @@ trait PeriodRepository {
 
 class PeriodRepositoryImpl(xa: Transactor[IO]) extends PeriodRepository {
 
-  override def create(period: Period): IO[Unit] = {
-    sql"""
-      INSERT INTO periods (id, started_at, expected_end, ended_at, planned_saving_cents)
-      VALUES (${period.id}, ${period.startDate}, ${period.expectedEnd}, ${period.endDate}, ${period.plannedSavingCents})
-    """.update.run.transact(xa).void
-  }
+  private val select = fr"SELECT id, started_at, expected_end, ended_at, planned_saving_cents, note FROM periods"
 
-  override def findById(id: PeriodId): IO[Option[Period]] = {
+  private def insert(p: Period): ConnectionIO[Int] =
     sql"""
-      SELECT id, started_at, expected_end, ended_at, planned_saving_cents FROM periods WHERE id = $id
-    """.query[Period].option.transact(xa)
-  }
+      INSERT INTO periods (id, started_at, expected_end, ended_at, planned_saving_cents, note)
+      VALUES (${p.id}, ${p.startDate}, ${p.expectedEnd}, ${p.endDate}, ${p.plannedSavingCents}, ${p.note})
+    """.update.run
 
-  override def findCurrent: IO[Option[Period]] = {
-    sql"""
-      SELECT id, started_at, expected_end, ended_at, planned_saving_cents FROM periods WHERE ended_at IS NULL LIMIT 1
-    """.query[Period].option.transact(xa)
-  }
+  override def create(period: Period): IO[Unit] = insert(period).transact(xa).void
 
-  override def findAll: IO[List[Period]] = {
-    sql"""
-      SELECT id, started_at, expected_end, ended_at, planned_saving_cents FROM periods ORDER BY started_at DESC
-    """.query[Period].to[List].transact(xa)
-  }
+  override def findById(id: PeriodId): IO[Option[Period]] =
+    (select ++ fr"WHERE id = $id").query[Period].option.transact(xa)
+
+  override def findCurrent: IO[Option[Period]] =
+    (select ++ fr"WHERE ended_at IS NULL LIMIT 1").query[Period].option.transact(xa)
+
+  override def findAll: IO[List[Period]] =
+    (select ++ fr"ORDER BY started_at DESC").query[Period].to[List].transact(xa)
 
   override def updateExpectedEnd(id: PeriodId, expectedEnd: LocalDate): IO[Unit] = {
     sql"""
@@ -62,6 +57,12 @@ class PeriodRepositoryImpl(xa: Transactor[IO]) extends PeriodRepository {
     """.update.run.transact(xa).void
   }
 
+  override def updateNote(id: PeriodId, note: Option[String]): IO[Unit] = {
+    sql"""
+      UPDATE periods SET note = $note WHERE id = $id
+    """.update.run.transact(xa).void
+  }
+
   override def close(id: PeriodId, endedAt: Instant): IO[Unit] = {
     sql"""
       UPDATE periods SET ended_at = $endedAt WHERE id = $id
@@ -69,12 +70,8 @@ class PeriodRepositoryImpl(xa: Transactor[IO]) extends PeriodRepository {
   }
 
   override def rollover(closing: Option[PeriodId], at: Instant, next: Period): IO[Unit] = {
-    val close  = closing.traverse_(id => sql"UPDATE periods SET ended_at = $at WHERE id = $id".update.run)
-    val create = sql"""
-      INSERT INTO periods (id, started_at, expected_end, ended_at, planned_saving_cents)
-      VALUES (${next.id}, ${next.startDate}, ${next.expectedEnd}, ${next.endDate}, ${next.plannedSavingCents})
-    """.update.run
-    (close *> create).transact(xa).void
+    val close = closing.traverse_(id => sql"UPDATE periods SET ended_at = $at WHERE id = $id".update.run)
+    (close *> insert(next)).transact(xa).void
   }
 
   override def delete(id: PeriodId): IO[Unit] = {

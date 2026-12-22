@@ -19,7 +19,7 @@ import ssbudget.shared.api.{
   SetNoteRequest,
   UpdateCategory,
 }
-import ssbudget.shared.model.{Account, AccountId, AccountRole}
+import ssbudget.shared.model.{Account, AccountId, AccountRole, SubscriptionId}
 import ssbudget.shared.model.{
   BankTransaction,
   Category,
@@ -61,9 +61,9 @@ object TransactionsPage {
   private def saveFlag(key: String, value: Boolean): Unit = dom.window.localStorage.setItem(key, value.toString)
 
   def apply(apiClient: ApiClient, initialPage: Page.Transactions): HtmlElement = {
-    val txVar          = Var(List.empty[BankTransaction])   // current page (server-capped)
-    val totalVar       = Var(0)                             // total matching the filters, before the cap
-    val sumsVar        = Var(List.empty[Money])             // net sum per currency over the FULL match (not just the page)
+    val txVar          = Var(List.empty[BankTransaction])            // current page (server-capped)
+    val totalVar       = Var(0)                                      // total matching the filters, before the cap
+    val sumsVar        = Var(List.empty[Money])                      // net sum per currency over the FULL match (not just the page)
     val catsVar        = Var(List.empty[Category])
     val summariesVar   = Var(List.empty[CategorySummary])
     val rulesVar       = Var(List.empty[ClassificationRule])
@@ -79,12 +79,14 @@ object TransactionsPage {
     // default — reads the committed one, so a keystroke can't send a request on its own.
     val searchVar      = Var(initialPage.q.getOrElse(""))
     val activeSearch   = Var(initialPage.q.getOrElse(""))
-    val nearVar        = Var(List.empty[BankTransaction])   // rows that only matched after a typo allowance
-    val sortBy         = Var("date")                        // "date" | "amount"
-    val sortAsc        = Var(false)                         // default: date descending (newest first)
+    val nearVar        = Var(List.empty[BankTransaction])            // rows that only matched after a typo allowance
+    val sortBy         = Var("date")                                 // "date" | "amount"
+    val sortAsc        = Var(false)                                  // default: date descending (newest first)
     val ruleModalState = Var(Option.empty[RuleModal.Seed])
     val tagsVar        = Var(List.empty[TagSummary])
-    val tagFilter      = Var(initialPage.tag.getOrElse("")) // "" = all tags
+    val tagFilter      = Var(initialPage.tag.getOrElse(""))          // "" = all tags
+    val subsVar        = Var(List.empty[(SubscriptionId, String)])   // the subscriptions by name, for the chip of the filter
+    val subFilter      = Var(initialPage.subscription.getOrElse("")) // "" = no filter
 
     def searchTerm: Option[String] = Some(activeSearch.now().trim).filter(_.nonEmpty)
 
@@ -121,6 +123,13 @@ object TransactionsPage {
         case Failure(_)  => () // without the tags the card and the chips are empty; the rest of the page works
       }
 
+    // As with a tag: a filter that names no subscription is cleared.
+    def loadSubscriptions(): Unit =
+      apiClient.subscriptions.list().foreach { l =>
+        subsVar.set(l.subscriptions.map(s => s.subscription.id -> s.subscription.name).sortBy(_._2.toLowerCase))
+        if subFilter.now().nonEmpty && !l.subscriptions.exists(_.subscription.id.value == subFilter.now()) then subFilter.set("")
+      }
+
     def loadMonths(): Unit =
       apiClient.transactions.months().onComplete {
         case Success(m) => monthsVar.set(m)
@@ -141,6 +150,7 @@ object TransactionsPage {
           limit = None,                          // server applies its display cap
           q = searchTerm,
           tag = Some(tagFilter.now()).filter(_.nonEmpty),
+          subscription = Some(subFilter.now()).filter(_.nonEmpty),
         )
         .onComplete {
           // One batched set: written one at a time, the table would render a frame pairing the new rows with the previous response's near list.
@@ -161,6 +171,7 @@ object TransactionsPage {
         .combineWith(sortAsc.signal)
         .combineWith(activeSearch.signal)
         .combineWith(tagFilter.signal)
+        .combineWith(subFilter.signal)
 
     // The URL carries the shareable copy of the filter state; the Vars stay the working state the controls bind to. Both directions compare before
     // writing, so a change settles after one hop instead of ping-ponging. Sort stays local — it's a view preference, not a filter.
@@ -173,6 +184,7 @@ object TransactionsPage {
         hideInternal = Some(hideInternal.now()).filter(_ != defaultHideInternal),
         q = searchTerm,
         tag = Some(tagFilter.now()).filter(_.nonEmpty),
+        subscription = Some(subFilter.now()).filter(_.nonEmpty),
       )
 
     // One batched `Var.set` per direction: setting the Vars one at a time would fire `filtersTrigger` (and a fetch) once per filter, and the responses
@@ -184,8 +196,11 @@ object TransactionsPage {
       val account  = p.account.getOrElse("")
       val internal = p.hideInternal.getOrElse(defaultHideInternal)
       val tag      = p.tag.getOrElse("")
-      val current  = (categoryFilter.now(), monthFilter.now(), accountFilter.now(), hideInternal.now(), activeSearch.now(), tagFilter.now())
-      if current != (category, month, account, internal, search, tag) then Var.set(
+      val sub      = p.subscription.getOrElse("")
+      val current  =
+        (categoryFilter.now(), monthFilter.now(), accountFilter.now(), hideInternal.now(), activeSearch.now(), tagFilter.now(), subFilter.now())
+      if current != (category, month, account, internal, search, tag, sub) then Var.set(
+        subFilter      -> sub,
         tagFilter      -> tag,
         categoryFilter -> category,
         monthFilter    -> month,
@@ -237,6 +252,8 @@ object TransactionsPage {
         loadMonths()
         loadTags()
       },
+      // The names are only for the chip of the filter.
+      subFilter.signal.map(_.nonEmpty).distinct --> { filtered => if filtered then loadSubscriptions() },
       // A fetch goes out per pause in typing, not per keystroke; the dropdowns are discrete choices and need no such treatment.
       searchVar.signal.changes.debounce(250) --> activeSearch.writer,
       filtersTrigger --> Observer(_ => loadTransactions()),
@@ -284,6 +301,8 @@ object TransactionsPage {
         searchVar,
         tagsVar.signal,
         tagFilter,
+        subsVar.signal,
+        subFilter,
       ),
       transactionsTable(
         txVar.signal,
@@ -346,6 +365,8 @@ object TransactionsPage {
       search: Var[String],
       tags: Signal[List[TagSummary]],
       tagFilter: Var[String],
+      subscriptions: Signal[List[(SubscriptionId, String)]],
+      subscriptionFilter: Var[String],
   ): HtmlElement =
     div(
       cls    := "row g-2 align-items-end mb-2",
@@ -404,6 +425,27 @@ object TransactionsPage {
           value <-- tagFilter.signal.combineWith(tags).map { case (selected, _) => selected },
         ),
       ),
+      // No control of its own: a subscription comes here only by its link ("open in Transactions"). The chip says so, and takes the filter off.
+      child.maybe <-- subscriptionFilter.signal.combineWith(subscriptions).map { case (selected, all) =>
+        Option.when(selected.nonEmpty)(
+          div(
+            cls := "col-auto",
+            span(
+              cls                             := "tag-chip",
+              dataAttr("subscription-filter") := selected,
+              "↻ ",
+              all.find(_._1.value == selected).fold("subscription")(_._2),
+              button(
+                tpe   := "button",
+                cls   := "tag-remove",
+                title := "Show the transactions of all subscriptions and shops",
+                onClick --> { _ => subscriptionFilter.set("") },
+                "×",
+              ),
+            ),
+          ),
+        )
+      },
       div(
         cls := "col-auto",
         div(

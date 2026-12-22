@@ -114,3 +114,6 @@ final case class PeriodDashboard(
 
 /** The amount to move to savings in a period, in the primary currency. Zero removes the plan. */
 final case class SetPeriodPlannedSavingRequest(plannedSavingCents: Long) derives Codec.AsObject
+
+/** The note of a period. No text, or a blank one, removes the note. */
+final case class SetPeriodNoteRequest(note: Option[String]) derives Codec.AsObject

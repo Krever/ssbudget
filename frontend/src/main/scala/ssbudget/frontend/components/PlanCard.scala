@@ -3,14 +3,13 @@ package ssbudget.frontend.components
 import com.raquo.laminar.api.L.*
 import ssbudget.frontend.components.InlineEdit.*
 import ssbudget.frontend.services.DataService
-import ssbudget.frontend.util.{Formatting, MoneyFormatter}
-import ssbudget.frontend.{Page, Router}
+import ssbudget.frontend.util.MoneyFormatter
+import ssbudget.frontend.Page
 import ssbudget.shared.api.{CategorySummary, MonthFilter, TransactionListResponse}
 import ssbudget.shared.model.*
 
 import scala.concurrent.Future
 import scala.concurrent.ExecutionContext.Implicits.global
-import scala.util.{Failure, Success}
 
 /** Everything expected to move before the next paycheck, as one list.
   *
@@ -38,7 +37,7 @@ final class PlanCardView(dataService: DataService, readOnly: Boolean) {
   /** Drill-down: the transactions behind each expanded category entry. Presence of a key IS the expanded state — there's no second Var to keep in
     * step with it.
     */
-  private val budgetTxs = Var[Map[CategoryId, LoadingState[TransactionListResponse]]](Map.empty)
+  private val budgetTxs = new TransactionDrillDown.Unfolded[CategoryId](dataService.categoryPeriodTransactions(_, drillDownRows + 1))
 
   /** Transactions shown inline under a category entry before falling back to the "+N more" link — enough to spot the outlier that moved the number,
     * without pushing the rest of the plan off screen.
@@ -72,7 +71,7 @@ final class PlanCardView(dataService: DataService, readOnly: Boolean) {
       // something on the Transactions page.
       onMountCallback { _ =>
         editingOverrideId.set(None)
-        budgetTxs.set(Map.empty)
+        budgetTxs.clear()
       },
       div(
         cls := "card-header py-2 d-flex justify-content-between align-items-center",
@@ -177,7 +176,7 @@ final class PlanCardView(dataService: DataService, readOnly: Boolean) {
         List(
           cls   := "clickable",
           title := "Show the transactions behind this spend",
-          onClick --> { _ => toggleBudgetExpansion(s.category.id) },
+          onClick --> { _ => budgetTxs.toggle(s.category.id) },
           span(cls := "text-muted me-1", child.text <-- rowExpanded(s.category.id).map(if _ then "▾" else "▸")),
         ),
       s.category.name,
@@ -431,62 +430,16 @@ final class PlanCardView(dataService: DataService, readOnly: Boolean) {
 
   private def rowExpanded(categoryId: CategoryId): Signal[Boolean] = budgetTxs.signal.map(_.contains(categoryId)).distinct
 
-  /** Expand/collapse a category entry's transaction list, fetching on expand. Collapsing drops the cached rows, so re-expanding always shows current
-    * data (categories get recategorized on the Transactions page while this page stays open).
-    */
-  private def toggleBudgetExpansion(categoryId: CategoryId): Unit = {
-    if budgetTxs.now().contains(categoryId) then budgetTxs.update(_ - categoryId)
-    else {
-      budgetTxs.update(_.updated(categoryId, LoadingState.Loading))
-      // Only ever fill in an entry that's still expanded: collapsing mid-flight drops the key, and the late response mustn't put it back.
-      def complete(state: LoadingState[TransactionListResponse]): Unit =
-        budgetTxs.update(m => if m.contains(categoryId) then m.updated(categoryId, state) else m)
-      dataService.categoryPeriodTransactions(categoryId, drillDownRows + 1).onComplete {
-        case Success(page) => complete(LoadingState.Loaded(page))
-        case Failure(ex)   => complete(LoadingState.Error(ex.getMessage))
-      }
-    }
-  }
-
   /** The current period's transactions behind a category entry's spend: compact and read-only. Fixing a miscategorized transaction happens on the
     * Transactions page, which the link opens with this category and window already filtered.
     */
-  private def drillDown(s: CategorySummary, state: LoadingState[TransactionListResponse]): HtmlElement = {
-    val target  = Page.Transactions(category = Some(s.category.id.value), month = Some(MonthFilter.CurrentPeriod))
-    def linkOut = a(cls := "small text-nowrap", Router.linkTo(target), "open in Transactions →")
-
-    div(
-      cls := "border-start ps-2 ms-1 mt-1",
-      state match {
-        case LoadingState.Loading                            => div(cls := "small text-muted", "Loading…")
-        case LoadingState.Error(msg)                         => div(cls := "small text-danger", s"Couldn't load transactions: $msg")
-        case LoadingState.Loaded(page) if page.items.isEmpty =>
-          div(cls := "d-flex justify-content-between", span(cls := "small text-muted", "No transactions this period."), linkOut)
-        case LoadingState.Loaded(page)                       =>
-          val shown = page.items.take(drillDownRows)
-          div(
-            shown.map(transactionLine),
-            div(
-              cls := "d-flex justify-content-between mt-1",
-              // `total` counts the whole match, not just the rows fetched, so this stays exact however few we asked for.
-              span(cls := "small text-muted", if page.total > shown.size then s"+${page.total - shown.size} more" else ""),
-              linkOut,
-            ),
-          )
-      },
+  private def drillDown(s: CategorySummary, state: LoadingState[TransactionListResponse]): HtmlElement =
+    TransactionDrillDown(
+      state,
+      drillDownRows,
+      Page.Transactions(category = Some(s.category.id.value), month = Some(MonthFilter.CurrentPeriod)),
+      "No transactions this period.",
     )
-  }
-
-  private def transactionLine(t: BankTransaction): HtmlElement = {
-    // Everything here is spend, so outflows stay neutral; an inflow (refund) is called out because it SUBTRACTS from the category's spend.
-    val amountCls = if t.amountCents < 0 then "" else "text-success"
-    div(
-      cls := "d-flex gap-2 small",
-      span(cls := "text-muted text-nowrap font-monospace", Formatting.formatDateShort(t.bookedAt)),
-      span(cls := "text-truncate flex-grow-1", title := t.description, t.description),
-      span(cls := s"font-monospace text-nowrap $amountCls", MoneyFormatter.formatSimple(t.amountCents, t.currency)),
-    )
-  }
 
   // ---- Shared bits ----------------------------------------------------------------------------
 

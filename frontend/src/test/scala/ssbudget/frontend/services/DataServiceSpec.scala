@@ -85,6 +85,7 @@ class DataServiceSpec extends AnyFreeSpec with Matchers {
     def startNewPeriod(asOf: Option[LocalDate]): Future[Unit]                                           = ???
     def setPeriodExpectedEnd(id: PeriodId, expectedEnd: LocalDate): Future[Unit]                        = ???
     def setPeriodPlannedSaving(id: PeriodId, plannedSavingCents: Long): Future[Unit]                    = ???
+    def setPeriodNote(id: PeriodId, note: Option[String]): Future[Unit]                                 = ???
     def enableCurrency(code: String): Future[Unit]                                                      = ???
     def disableCurrency(code: String): Future[Unit]                                                     = ???
     def setPrimaryCurrency(code: String): Future[Unit]                                                  = ???

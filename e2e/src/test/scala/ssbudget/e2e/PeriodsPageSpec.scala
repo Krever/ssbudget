@@ -102,6 +102,30 @@ class PeriodsPageSpec extends E2ESpec {
     }
   }
 
+  it should "keep a note on the open period, and show it in the history after the period is closed" in {
+    ensurePeriodExists()
+    openPeriods()
+
+    writeNote(findCardByDiv("Current Period"), "Wedding in Lublin")
+    eventually(noteIn(findCardByDiv("Current Period")).getText should include("Wedding in Lublin"))
+    eventually(findCardByDiv("Period History").findElement(By.cssSelector("[data-note-line]")).getText shouldBe "Wedding in Lublin")
+
+    // Stored, and it stays with the period that it was written for.
+    openPeriods()
+    eventually(noteIn(findCardByDiv("Current Period")).getText should include("Wedding in Lublin"))
+    click(findCardByDiv("Current Period"), "End Period & Start New")
+    eventually(noteIn(findCardByDiv("Current Period")).getText should include("＋ note"))
+    eventually(loadedHistoryRows().size should be >= 2)
+
+    // The closed period: its row has the note, and the expanded row edits it.
+    val closedRow = "tbody tr.clickable:not(.table-active)"
+    eventually(driver.findElement(By.cssSelector(s"$closedRow [data-note-line]")).getText shouldBe "Wedding in Lublin")
+    driver.findElement(By.cssSelector(closedRow)).click()
+    eventually(noteIn(findCardByDiv("Period History")).getText should include("Wedding in Lublin"))
+    writeNote(findCardByDiv("Period History"), " and a new boiler")
+    eventually(driver.findElement(By.cssSelector(s"$closedRow [data-note-line]")).getText shouldBe "Wedding in Lublin and a new boiler")
+  }
+
   it should "close current period and start new one" in {
     ensurePeriodExists()
     openPeriods()
@@ -117,6 +141,14 @@ class PeriodsPageSpec extends E2ESpec {
       rows(history).size shouldBe (initialCount + 1)
       history.findElements(By.cssSelector("[data-period='open']")).size() shouldBe 1
     }
+  }
+
+  private def noteIn(card: WebElement): WebElement = card.findElement(By.cssSelector("[data-period-note]"))
+
+  /** Opens the note of the card, types at the end of it, and saves with Enter. */
+  private def writeNote(card: WebElement, text: String): Unit = {
+    noteIn(card).findElement(By.cssSelector("a, .note-text")).click()
+    noteIn(card).findElement(By.tagName("textarea")).sendKeys(text, org.openqa.selenium.Keys.ENTER)
   }
 
   private def expectedEndInput(): WebElement =

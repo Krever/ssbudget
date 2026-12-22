@@ -1,6 +1,7 @@
 package ssbudget.backend.service
 
 import cats.effect.IO
+import cats.implicits.*
 import ssbudget.backend.db.Repositories
 import ssbudget.backend.db.repository.{TransactionFilter, TransactionSearchRow}
 import ssbudget.backend.search.TransactionSearch
@@ -28,6 +29,7 @@ class TransactionQueryService(repos: Repositories, details: TransactionDetails) 
       limit: Option[Int],
       q: Option[String],
       tag: Option[String] = None,
+      subscription: Option[String] = None,
   ): IO[TransactionListResponse] = {
     // The month dropdown carries period sentinels instead of a YYYY-MM bucket; resolve them to the same [from, to) window the category-spend figures
     // use (see `PeriodWindow`), so drilling into a category budget lists exactly the transactions its number was computed from.
@@ -42,6 +44,7 @@ class TransactionQueryService(repos: Repositories, details: TransactionDetails) 
                      case Some(MonthFilter.PreviousPeriod) => repos.periods.findAll.map(previousClosedPeriod)
                      case _                                => IO.pure(Option.empty[Period])
                    }
+      ids       <- subscription.filter(_.nonEmpty).traverse(id => SubscriptionLinks.transactionIds(repos, SubscriptionId(id)))
       window     = periodOpt.map(PeriodWindow.of)
       filter     = TransactionFilter(
                      accountUid = accountUid.filter(_.nonEmpty),
@@ -51,6 +54,7 @@ class TransactionQueryService(repos: Repositories, details: TransactionDetails) 
                      category = category.filter(_.nonEmpty),
                      hideInternal = hideInternal.getOrElse(false),
                      tag = tag.filter(_.nonEmpty).map(TagId(_)),
+                     ids = ids,
                    )
       // A sentinel that resolves to nothing (no period started, or no closed period yet) means "no such window", not "no filter".
       res       <- if isSentinel && periodOpt.isEmpty then IO.pure(TransactionListResponse(Nil, 0, Nil))
@@ -62,9 +66,8 @@ class TransactionQueryService(repos: Repositories, details: TransactionDetails) 
                            TransactionListResponse(items, total, sums.map { case (cur, cents) => Money(cents, cur) })
                          }
                      }
-      items     <- details.enrich(res.items)
-      near      <- details.enrich(res.near)
-    } yield res.copy(items = items, near = near)
+      rows      <- details.enrich(res.items ++ res.near)
+    } yield res.copy(items = rows.take(res.items.size), near = rows.drop(res.items.size))
   }
 
   /** The free-text path. The match is diacritic-folded and typo-tolerant, neither of which SQL can express, so it runs in memory: pull every row the

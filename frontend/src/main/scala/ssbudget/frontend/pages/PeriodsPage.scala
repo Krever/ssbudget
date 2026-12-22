@@ -1,7 +1,7 @@
 package ssbudget.frontend.pages
 
 import com.raquo.laminar.api.L.*
-import ssbudget.frontend.components.{ChartKit, FreeMoneyChart, InlineEdit, Loading, LoadingState, NetWorthChart}
+import ssbudget.frontend.components.{ChartKit, FreeMoneyChart, InlineEdit, Loading, LoadingState, NetWorthChart, NoteEditor}
 import ssbudget.frontend.services.{ApiClient, DataService}
 import ssbudget.frontend.util.{Formatting, MoneyFormatter}
 import ssbudget.frontend.{Page, Router}
@@ -11,7 +11,7 @@ import ssbudget.shared.model.{FreeMoneyPoint, FreeMoneyTrend, Period, PeriodId}
 import java.time.LocalDate
 import scala.concurrent.Future
 import scala.concurrent.ExecutionContext.Implicits.global
-import scala.util.{Failure, Success, Try}
+import scala.util.Try
 
 /** Period bookkeeping and the retrospective that goes with it: the running period on top (start, progress, and the one button that closes it), then
   * every past period as a row of what actually happened — money in and out per the bank, how the plan was executed, what savings did, and the balance
@@ -26,11 +26,14 @@ object PeriodsPage {
     val expanded  = Var(Set.empty[PeriodId])
 
     def load(): Unit = {
-      apiClient.periods.summaries().onComplete {
-        case Success(list) => summaries.set(LoadingState.Loaded(list))
-        case Failure(ex)   => summaries.set(LoadingState.Error(ex.getMessage))
-      }
+      apiClient.periods.summaries().onComplete(result => summaries.set(LoadingState.of(result)))
     }
+
+    // The periods themselves come from the data service: an edit in place (a note, the expected end) shows in the history at once.
+    val history = summaries.signal
+      .combineWith(dataService.periods)
+      .map { (state, periods) => state.map(_.map(s => s.copy(period = periods.find(_.id == s.period.id).getOrElse(s.period)))) }
+      .distinct
 
     div(
       cls := "container-fluid mt-3",
@@ -49,7 +52,7 @@ object PeriodsPage {
       // Closing a period rewrites the history below it, so the same action reloads the retrospective.
       currentPeriodCard(asOf => dataService.startNewPeriod(asOf).map(_ => load())),
       netWorthCard(summaries.signal),
-      periodHistoryCard(summaries.signal, dataService.freeMoneyHistory, expanded),
+      periodHistoryCard(history, dataService.freeMoneyHistory, expanded),
     )
   }
 
@@ -104,6 +107,7 @@ object PeriodsPage {
                   styleAttr := Formatting.progressWidth(period.elapsedFraction(DataService.today)),
                 ),
               ),
+              noteBlock(period),
             )
           case None         =>
             div(
@@ -155,6 +159,14 @@ object PeriodsPage {
             .foreach(dataService.setPeriodPlannedSaving(period.id, _))
         },
       )
+
+  /** The note of a period, edited in place: what was special in it. The open period and a closed one have the same field. */
+  private def noteBlock(period: Period): HtmlElement =
+    div(
+      cls                     := "mt-1 mw-rem-40",
+      dataAttr("period-note") := period.id.value,
+      NoteEditor(period.note, note => { val _ = dataService.setPeriodNote(period.id, note) }, multiline = true),
+    )
 
   private def stat(label: String, value: Modifier[HtmlElement]): HtmlElement =
     div(
@@ -267,6 +279,9 @@ object PeriodsPage {
           cls  := "ps-3 text-nowrap",
           span(cls := "text-muted me-1", if isExpanded then "▾" else "▸"),
           Formatting.formatDate(s.period.startDate),
+          s.period.note.fold(emptyNode) { note =>
+            div(cls := "small fst-italic text-body-secondary text-truncate note-line", dataAttr("note-line") := "", title := note, note)
+          },
         ),
         td(cls := s"text-end font-monospace $DesktopOnly", s.days.toString),
         td(cls := s"text-end font-monospace text-success $DesktopOnly", signed(s.inflowCents)),
@@ -315,6 +330,8 @@ object PeriodsPage {
     val projection = Option.when(s.ongoing)(FreeMoneyTrend.project(s.period, points)).flatten
     div(
       cls := "p-3 bg-light",
+      // The note of the open period is in the card at the top of the page.
+      if s.ongoing then emptyNode else div(cls := "mb-2", noteBlock(s.period)),
       // A closed period opens as the Dashboard it was at the end of its last day.
       if s.ongoing then emptyNode
       else

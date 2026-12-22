@@ -192,6 +192,11 @@ body {
 .spaced { letter-spacing: 0.03em; }
 .no-caret { background-image: none; }
 .table-fixed { table-layout: fixed; }
+/* A note of the user: the line breaks stay, and a long word does not make the page wider. */
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The note of a period in its table row: one line, cut at the end. */
+.note-line { max-width: 8rem; }
+@media (min-width: 768px) { .note-line { max-width: 16rem; } }
 .raw-text { white-space: pre-wrap; word-break: break-all; }
 
 /* Fixed widths of fields and columns, in rem. */

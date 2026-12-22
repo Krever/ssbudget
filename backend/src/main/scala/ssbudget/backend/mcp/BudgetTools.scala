@@ -7,7 +7,7 @@ import io.circe.syntax.*
 import io.circe.{Json, JsonObject}
 import ssbudget.backend.db.Repositories
 import ssbudget.backend.service.{AppClock, CategoryService, CategorySummaryService}
-import ssbudget.shared.api.{ApiError, CategorySummary, UpdateCategory}
+import ssbudget.shared.api.{CategorySummary, UpdateCategory}
 import ssbudget.shared.model.*
 
 /** The MCP tools of category budgets (the owner's decision of 2026-12-02: "add missing tools to mcp", for a planned income). A token reads the budget
@@ -16,7 +16,7 @@ import ssbudget.shared.model.*
   */
 final class BudgetTools(repos: Repositories, categories: CategoryService, summaries: CategorySummaryService, clock: AppClock) {
 
-  import CategorizationTools.{ToolResult, arg, schema}
+  import CategorizationTools.{ToolResult, arg, field, schema, write}
   import LoansTools.{amount, cents}
 
   private val text = Json.obj("type" := "string")
@@ -107,7 +107,7 @@ final class BudgetTools(repos: Repositories, categories: CategoryService, summar
                       budget = CategoryBudget(newMethod, lookback.getOrElse(category.budget.lookbackMonths), signed),
                       billPayments = payments.getOrElse(category.billPayments),
                     )
-      _        <- EitherT(categories.update(id, UpdateCategory.of(updated)).map(_.left.map((e: ApiError) => s"${e.message}. Nothing was written.")))
+      _        <- write(categories.update(id, UpdateCategory.of(updated)))
       out      <- EitherT.liftF(rows.map(_.find(_("id").contains(id.asJson)).map(_.asJson).getOrElse(Json.Null)))
     } yield out).value
 
@@ -119,11 +119,7 @@ final class BudgetTools(repos: Repositories, categories: CategoryService, summar
       summary <- EitherT.fromOptionF(summaries.summaries.map(_.find(_.category.id == id)), s"Category not found: ${id.value}")
       _       <- EitherT.cond[IO](summary.category.budgetType.isDefined, (), s"${summary.category.name} is not a budget. Nothing was written.")
       income   = isIncome(summary)
-      _       <- EitherT(
-                   categories
-                     .setOverride(id, value.map(v => if income then -v else v))
-                     .map(_.left.map((e: ApiError) => s"${e.message}. Nothing was written.")),
-                 )
+      _       <- write(categories.setOverride(id, value.map(v => if income then -v else v)))
       out     <- EitherT.liftF(rows.map(_.find(_("id").contains(id.asJson)).map(_.asJson).getOrElse(Json.Null)))
     } yield out).value
 
@@ -166,6 +162,4 @@ final class BudgetTools(repos: Repositories, categories: CategoryService, summar
     case "spend"  => Right(false)
     case other    => Left(s"Invalid `direction`: '$other' (spend or income)")
   }
-
-  private def field[A](either: Either[String, A]): EitherT[IO, String, A] = EitherT.fromEither[IO](either)
 }

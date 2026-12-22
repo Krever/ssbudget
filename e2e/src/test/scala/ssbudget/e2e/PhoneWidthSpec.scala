@@ -2,7 +2,17 @@ package ssbudget.e2e
 
 import cats.effect.unsafe.implicits.global
 import org.openqa.selenium.chrome.ChromeDriver
-import ssbudget.shared.model.{Currency, Tag, TagId}
+import ssbudget.shared.model.{
+  Currency,
+  PaymentFilter,
+  PaymentFilters,
+  Subscription,
+  SubscriptionCadence,
+  SubscriptionId,
+  SubscriptionSettings,
+  Tag,
+  TagId,
+}
 
 import java.time.{Instant, LocalDate, ZoneOffset}
 import scala.jdk.CollectionConverters.*
@@ -35,6 +45,27 @@ class PhoneWidthSpec extends E2ESpec {
     val categoryId = TransactionSeed.addCategory("Phone Width Groceries")
     TransactionSeed.addTransaction("JMP S.A. BIEDRONKA 4629 WARSZAWA UL. DLUGA 12", -14230, categoryId = Some(categoryId))
     TransactionSeed.addTransaction("UNCATEGORIZED SHOP WITH A RATHER LONG NAME", -2500)
+    // A regular charge with no subscription, and a subscription that needs a look (its row has a mark and both buttons).
+    List(65, 35, 5).foreach { n =>
+      val day = Instant.now().minusSeconds(n * 86400L)
+      TransactionSeed.addTransaction("PAYPAL *A REGULAR CHARGE WITH A LONG NAME", -4999, bookedAt = day, categoryId = Some(categoryId))
+    }
+    TransactionSeed.addTransaction("STREAMING SERVICE", -123456, bookedAt = Instant.now().minusSeconds(60 * 86400L), categoryId = Some(categoryId))
+    TestServers.repos.subscriptions
+      .create(
+        Subscription(
+          SubscriptionId("phone-sub"),
+          SubscriptionSettings(
+            "Streaming for the whole family",
+            PaymentFilters.of(List(PaymentFilter("STREAMING SERVICE", None))).toOption.get,
+            SubscriptionCadence.Monthly,
+            Some("Paid from the shared card"),
+            None,
+          ),
+          Instant.now(),
+        ),
+      )
+      .unsafeRunSync()
     TransactionSeed.addRate(Currency.EUR, LocalDate.now(ZoneOffset.UTC).minusDays(10), 44679)
     val eur        = TransactionSeed.addTransaction("EC1 LODZ MIASTO KULTURY", -3843, currency = Currency.EUR)
     val tag        = Tag(TagId("phone-tag"), "Łódź weekend", Instant.now())
@@ -73,6 +104,7 @@ class PhoneWidthSpec extends E2ESpec {
       ("/accounts", "Accounts", "Phone Width Main Account"),
       // No bank row can be seeded here (the seed's connection is made once per run, and each spec starts on a new database).
       ("/banking", "Bank Connections", "Sync all banks"),
+      ("/subscriptions", "Subscriptions", "PAYPAL *A REGULAR CHARGE WITH A LONG NAME"),
       ("/settings", "Settings", "MCP access"),
     )
     pages.flatMap { case (path, title, marker) => measure(path, title, marker) } shouldBe Nil

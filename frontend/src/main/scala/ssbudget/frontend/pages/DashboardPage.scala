@@ -156,6 +156,7 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
         ),
         a(cls := "alert-link", Router.linkTo(Page.Dashboard), "← back to now"),
       ),
+      d.period.note.fold(emptyNode)(note => div(cls := "mt-1 fst-italic note-text", dataAttr("period-note") := d.period.id.value, "💬 ", note)),
       if d.settingsKnown then emptyNode
       else
         div(

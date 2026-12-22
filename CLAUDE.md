@@ -80,6 +80,9 @@ period) are the charts. The one exception is
   when it arrives. Timing is deliberately not modelled — the app takes an approximate, eventually-consistent view of when money
   lands, because dating every expense would cost more effort than the precision is worth
 - All calculations are relative to the current period
+- A period can have a **note** (`Period.note`): free text of the user, with no effect on any figure. It is edited in place on the Periods
+  page (the card of the open period, the expanded row of a closed one), shows as one line in its history row, and read-only on the
+  Dashboard of a closed period. A new period starts with none. `NoteEditor` is the one editor of a note, here and on a transaction row
 - A period can be added later for the time before the app was in use (a backfill of the period history, done with a script). The
   Periods page shows its figures from the bank ledger: in, out, saved, market result and the balances at its end, all through
   `BalanceHistory`. It gets NO daily free-money rows: the record of `daily_budget_snapshots` begins on its first row and never grows
@@ -154,8 +157,8 @@ A transaction can have several tags.
 - A tag has NO effect on free money, the budgets, the averages or the daily record. It is a view, nothing more.
 - `TagService` holds the rules (a name is trimmed, 1–60 characters, unique without regard to case with the case rules of all letters,
   not only ASCII) and the figures. A batch of links is all or none, at most 100.
-- `TransactionDetails` fills the two fields of a transaction that are not columns: its tags and its amount in the primary currency at
-  the rate of its day. Every read that gives transactions to the page or to MCP goes through it.
+- `TransactionDetails` fills the fields of a transaction that are not columns: its tags, its amount in the primary currency at
+  the rate of its day, and the subscription that it is a payment of. Every read that gives transactions to the page or to MCP goes through it.
 
 A one-off item (an exceptional bill, a bonus) is a category with a `Fixed` budget. The override closes it when no matching
 transaction arrives: the "Paid" / "Received" button of the Plan card sets the remaining amount to zero for the period.
@@ -256,6 +259,40 @@ decision: the properties that the loans paid for are not tracked either). Its in
   Set up over MCP from a statement (the prompt `set_up_from_statement`); on the Accounts page a loan can be renamed, given another payment
   text or full amount, and deleted
 
+### Subscriptions
+
+A **subscription** (`SubscriptionService`, `SubscriptionMath`) is a name that the user gives to a regular payment, so that the Subscriptions page
+says what is paid for. It has NO effect on free money, the budgets or the daily record; the budget of the category stays as it is.
+
+- Stored: `SubscriptionSettings` (name, **filters**, monthly or yearly, a note, the day it ended). A payment fits ONE filter: a bank text, and an exact amount only when
+  several subscriptions share the text (`APPLE.COM/BILL`). When the bank text or the price changes, the subscription gets one more filter. The
+  card or account is not in a filter. All figures are read from the bank entries, in ANY category
+- `PaymentFilters` (shared) is one filter or more, and cannot be made empty or wrong (`PaymentFilters.of`, also from JSON and the database). A
+  subscription, a proposal and a hidden payment all hold one. `FilterMatcher` is the one place that says what "a payment fits" means
+- A `Charge` is a bank entry as its text reads, with the id of the entry and no rate; the conversion happens where a cost is added up.
+  `SubscriptionMath` has the state of a subscription, `RegularPayments` finds the proposals, `ChargeOwner` names what already accounts for a charge
+  (listed, hidden, loan instalment, transfer to an investment), so that it is not proposed. What an instalment is, `LoanService` says
+- An edit of one field ("Ended", "Active again", a filter from a proposal) writes that field only (`SubscriptionService.change`, one
+  transaction), so it does not undo an edit made in another place
+- A payment is of one subscription: a filter with an amount goes before one without, then the longer text. A card payment from an account in
+  another currency is read at the price of the merchant, from its text ("Card transaction of 30.00 PLN")
+- The link between a bank entry and its subscription is derived, never stored: `SubscriptionLinks` is THE one answer. The mark on a transaction
+  (`BankTransaction.subscription`), the subscription filter of the transaction list (it comes only from the link "open in Transactions", as a chip) and the figures of the list all read it. An unfolded row shows its
+  bank entries with `TransactionDrillDown` (its `Unfolded` holds the open rows), the component of the Plan card too; the mark on a transaction leads back to the row
+- The table sorts by a click on a column head; it starts with the largest cost of a month (`perMonthCents`: a yearly payment counts a twelfth)
+- `SubscriptionCadence` has the two limits of "a month apart" and "a year apart": 5 (yearly: 15) days from the exact day for the proposals, narrow
+  because the visits to a shop else look monthly; 7 (21) days late before a known subscription is `NotSeen` and leaves the total of a month
+- **Ended** is recorded with its day on any row. A payment more than 3 days after it is flagged in three places: the row
+  (`ChargedAfterEnd`), the warning strip on every page (`SubscriptionService.warnings`), and the mark on the transaction (`afterEnd`). It stays until the user sets a later end or "Active again" (on every ended row)
+- **Regular payments not in the list** (`RegularPayments.proposals`): two of title, amount and account are the same AND the days are a month or a
+  year apart. Two of three alone gave some hundreds of groups on the real data (each shop); with the rhythm about 30, nearly all
+  right. Titles with a word in common count as the same. A bill (each amount different) is not proposed, nor is a pair of equal
+  payments a year apart in a shop that has other payments, nor are loan instalments and transfer
+  categories. A proposal becomes a new subscription, or goes as a filter to an existing one,
+  or is **hidden** ("no subscription", table `hidden_charges`): it is not proposed again. The hidden filter loses its amount, so a later purchase in that
+  shop is hidden too, unless a listed subscription or another proposal has the same text
+- Every edit of the page is also an MCP tool, through the same service (owner's decision, 2026-12-22). A new edit goes into both
+
 `savingsPeriodChange` (current balance − balance at period start, at the rate of now) is reported on the Dashboard as information only;
 it is not part of the free-money calculation. The Periods page shows the same change for each period. Both read the balance at a period boundary
 from `BalanceHistory`: the balance at the end of the day BEFORE the boundary (see Period boundary): the last record of that day or of an
@@ -349,6 +386,7 @@ projection) and on the Periods page (a row sparkline, and a chart in the expande
 Period:
   - id, startDate, expectedEnd (stored, editable), endDate (nullable until closed)
   - plannedSavingCents (stored, editable; 0 = no plan)
+  - note (free text, nullable)
 
 BalanceSnapshot:
   - accountId, amount, currency, timestamp   -- append-only history
@@ -386,6 +424,10 @@ Category / CategoryBudgetOverride:
       billPayments                           -- payments a Bill expects per period (default 1); each releases 1/N of the budget
       transferAccount                        -- an investment account; the category is then its deposits and withdrawals, and no budget
   - override: (periodId, categoryId) -> remainingCents   -- per-period manual remaining
+
+Subscription (table: subscriptions; no figure is stored):
+  - id, name, filters (JSON list of text + optional amount), cadence (monthly|yearly), note, endedOn, createdAt
+Hidden charge (table: hidden_charges): id, text, filters, createdAt   -- a regular payment that is no subscription; not proposed
 
 ExchangeRate:
   - fromCurrency, toCurrency, rate (× 10000), onDate (the day the rate is for), fetchedAt
@@ -445,15 +487,15 @@ deploy needs no analytics config.
   token needs an `IdentityProof` (password or passkey), not only the session, because the token does not expire.
 - The session cookie does not open `/mcp`, a token does not open `/api`, and test mode has no effect on either rule. Requests with an
   `Origin` header are refused. With no tokens, no request passes.
-- The tool lists in `CategorizationTools`, `TaggingTools`, `LoansTools` and `BudgetTools` (put together in `McpGuide`) are the FULL power of a token:
+- The tool lists in `CategorizationTools`, `TaggingTools`, `LoansTools`, `BudgetTools` and `SubscriptionTools` (put together in `McpGuide`) are the FULL power of a token:
   read ANY transaction (no limit on the dates), categories, rules, tags, loans and all accounts with their balances; write categories, rules and tags (make, rename, put on,
   take off; a tag is deleted only in the app); make and change loans, their rates and statements; make manual investment accounts, mark
   them estimated, record their statements, and link a category to an investment account; set the budget settings of a category and the
-  remaining amount of a budget in the current period (`BudgetTools`). Nothing deletes a loan, an account or a category, or sets a bank-fed
-  balance. The owner decided the tag part on 2026-11-30, the loans and investments part and the read of all accounts on 2026-12-01, and the
-  budget part on 2026-12-02. Do not add a tool that
+  remaining amount of a budget in the current period (`BudgetTools`); make, change and delete subscriptions, and hide a payment from the proposals (`SubscriptionTools`). Nothing deletes a loan, an account or a category, or sets a bank-fed
+  balance. The owner decided the tag part on 2026-11-30, the loans and investments part and the read of all accounts on 2026-12-01, the
+  budget part on 2026-12-02, and the subscriptions on 2026-12-22. Do not add a tool that
   reads or writes something else without a decision on the security model.
-- The procedures (proposal → user confirms → apply) are the MCP prompts in `CategorizationGuide`, `TaggingGuide`, `LoansGuide` and `BudgetGuide`.
+- The procedures (proposal → user confirms → apply) are the MCP prompts in `CategorizationGuide`, `TaggingGuide`, `LoansGuide`, `BudgetGuide` and `SubscriptionsGuide`.
   Tools and prompt change together.
 - `CategorizationService` holds the manual-category write and the rule create / update / delete, and their preview. One `RuleChange`
   value describes a rule change for both `previewChange` and `applyChange`, so a preview shows what the write does. The REST routes

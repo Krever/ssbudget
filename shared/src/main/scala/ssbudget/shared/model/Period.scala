@@ -35,6 +35,8 @@ final case class Period(
     endDate: Option[Instant],
     /** What is to be moved to the savings accounts in this period, in the primary currency. Zero when no saving is planned. */
     plannedSavingCents: Long = 0L,
+    /** What the user wrote about the period. It has no effect on any figure, and a new period starts with none. */
+    note: Option[String] = None,
 ) derives Codec.AsObject {
 
   /** The part of [[plannedSavingCents]] that is not yet moved, when `savedCents` is the net amount that went to savings in the period so far.

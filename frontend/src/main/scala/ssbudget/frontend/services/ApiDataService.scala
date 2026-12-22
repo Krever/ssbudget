@@ -212,6 +212,10 @@ class ApiDataService(client: ApiClient)(implicit ec: ExecutionContext) extends D
       periodsVar.update(DataService.upsertById(_, updated)(_.id))
     })
 
+  // A note changes no figure, so nothing else loads again.
+  override def setPeriodNote(id: PeriodId, note: Option[String]): Future[Unit] =
+    client.periods.setNote(id, note).map(updated => periodsVar.update(DataService.upsertById(_, updated)(_.id)))
+
   override def startNewPeriod(asOf: Option[LocalDate]): Future[Unit] = {
     replanned(client.periods.startNew(asOf).map { newPeriod =>
       // The period before ends at the instant the new one starts.

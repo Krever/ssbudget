@@ -158,6 +158,11 @@ class ApiClient(implicit ec: ExecutionContext) {
       send(request((id, SetPeriodPlannedSavingRequest(plannedSavingCents)))).map(handleResponse)
     }
 
+    def setNote(id: PeriodId, note: Option[String]): Future[Period] = {
+      val request = interpreter.toRequest(Endpoints.client.periods.setNote, Some(baseUri))
+      send(request((id, SetPeriodNoteRequest(note)))).map(handleResponse)
+    }
+
     def summaries(limit: Option[Int] = None): Future[List[PeriodSummary]] = {
       val request = interpreter.toRequest(Endpoints.client.periods.summaries, Some(baseUri))
       send(request(limit)).map(handleResponse)
@@ -269,9 +274,10 @@ class ApiClient(implicit ec: ExecutionContext) {
         limit: Option[Int],
         q: Option[String],
         tag: Option[String] = None,
+        subscription: Option[String] = None,
     ): Future[TransactionListResponse] = {
       val request = interpreter.toRequest(Endpoints.client.transactions.list, Some(baseUri))
-      send(request((accountUid, month, category, Some(hideInternal), Some(sort), Some(asc), limit, q, tag))).map(handleResponse)
+      send(request((accountUid, month, category, Some(hideInternal), Some(sort), Some(asc), limit, q, tag, subscription))).map(handleResponse)
     }
 
     def months(): Future[List[String]] = {
@@ -297,6 +303,58 @@ class ApiClient(implicit ec: ExecutionContext) {
     def removeTag(id: BankTransactionId, tagId: TagId): Future[BankTransaction] = {
       val request = interpreter.toRequest(Endpoints.client.transactions.removeTag, Some(baseUri))
       send(request((id, tagId))).map(handleResponse)
+    }
+  }
+
+  object subscriptions {
+    def list(): Future[SubscriptionList] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.list, Some(baseUri))
+      send(request(())).map(handleResponse)
+    }
+
+    def unlisted(): Future[List[UnlistedCharge]] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.unlisted, Some(baseUri))
+      send(request(())).map(handleResponse)
+    }
+
+    def create(dto: SubscriptionSettings): Future[Subscription] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.create, Some(baseUri))
+      send(request(dto)).map(handleResponse)
+    }
+
+    def update(id: SubscriptionId, dto: SubscriptionSettings): Future[Subscription] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.update, Some(baseUri))
+      send(request((id, dto))).map(handleResponse)
+    }
+
+    def setEnd(id: SubscriptionId, endedOn: Option[LocalDate]): Future[Subscription] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.setEnd, Some(baseUri))
+      send(request((id, SetSubscriptionEnd(endedOn)))).map(handleResponse)
+    }
+
+    def addFilters(id: SubscriptionId, more: PaymentFilters): Future[Subscription] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.addFilters, Some(baseUri))
+      send(request((id, more))).map(handleResponse)
+    }
+
+    def delete(id: SubscriptionId): Future[Unit] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.delete, Some(baseUri))
+      send(request(id)).map(handleResponse)
+    }
+
+    def hidden(): Future[List[HiddenCharge]] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.hidden, Some(baseUri))
+      send(request(())).map(handleResponse)
+    }
+
+    def hide(dto: HideCharge): Future[HiddenCharge] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.hide, Some(baseUri))
+      send(request(dto)).map(handleResponse)
+    }
+
+    def unhide(id: HiddenChargeId): Future[Unit] = {
+      val request = interpreter.toRequest(Endpoints.client.subscriptions.unhide, Some(baseUri))
+      send(request(id)).map(handleResponse)
     }
   }
 

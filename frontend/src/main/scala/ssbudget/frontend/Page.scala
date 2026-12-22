@@ -22,20 +22,25 @@ object Page {
     * accounts, all tags, internal transfers hidden.
     */
   case class Transactions(
-      category: Option[String] = None, // "all" | "uncategorized" | a category id
-      month: Option[String] = None,    // "all" | "current-period" | "previous-period" | "YYYY-MM"
-      account: Option[String] = None,  // ebAccountUid
+      category: Option[String] = None,    // "all" | "uncategorized" | a category id
+      month: Option[String] = None,       // "all" | "current-period" | "previous-period" | "YYYY-MM"
+      account: Option[String] = None,     // ebAccountUid
       hideInternal: Option[Boolean] = None,
-      q: Option[String] = None,        // free-text search; matched against counterparty, remittance, bank code, IBAN and note
-      tag: Option[String] = None,      // a tag id: only the transactions with this tag
+      q: Option[String] = None,           // free-text search; matched against counterparty, remittance, bank code, IBAN and note
+      tag: Option[String] = None,         // a tag id: only the transactions with this tag
+      subscription: Option[String] = None, // a subscription id: only its payments
   ) extends Page
+
+  /** The subscriptions; `open` is the id of one whose row is unfolded (the link from a transaction). */
+  case class Subscriptions(open: Option[String] = None) extends Page
 
   /** Page identity ignoring arguments — a canonical instance of the same page. Used for nav highlighting and to keep one page instance mounted while
     * only its arguments change. Returning a `Page` rather than a name keeps the next parameterized page honest: a `toString` would carry its
     * arguments and so vary per argument, remounting the very page this exists to hold still.
     */
   def kindOf(page: Page): Page = page match {
-    case _: Transactions => Transactions()
-    case other           => other
+    case _: Transactions  => Transactions()
+    case _: Subscriptions => Subscriptions()
+    case other            => other
   }
 }

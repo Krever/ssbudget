@@ -13,6 +13,7 @@ class EnumColumnsSpec extends RepositorySpec {
     ("accounts", "role", AccountRole.values.map(AccountRole.asString).toSet),
     ("accounts", "balance_source", BalanceSource.values.map(BalanceSource.asString).toSet),
     ("loans", "interest_basis", LoanInterestBasis.values.map(LoanInterestBasis.asString).toSet),
+    ("subscriptions", "cadence", SubscriptionCadence.values.map(SubscriptionCadence.asString).toSet),
     ("bank_connections", "status", ConnectionStatus.values.map(ConnectionStatus.asString).toSet),
     (
       "bank_account_links",

@@ -9,11 +9,13 @@ import ssbudget.backend.banking.{CategorizationService, RuleChange, RuleImpact, 
 import ssbudget.backend.db.repository.TransactionFilter
 import ssbudget.backend.db.Repositories
 import ssbudget.backend.service.AppClock
-import ssbudget.shared.api.CategoryFilter
+import ssbudget.shared.api.{ApiError, CategoryFilter}
 import ssbudget.shared.model.*
 import ssbudget.shared.rules.RuleMatcher
 
+import java.time.LocalDate
 import java.util.UUID
+import scala.util.Try
 
 /** The MCP tools for transaction categorization. With [[TaggingTools]], this list is the full power of an MCP token: it can read transactions,
   * categories and rules, and it can change categories and rules (and tags, there). There is deliberately no tool that deletes a category, reads a
@@ -289,6 +291,20 @@ object CategorizationTools {
   /** Reads one argument. A missing key and `null` are both "not given" for an `Option`. */
   private[mcp] def arg[T: Decoder](args: JsonObject, name: String): Either[String, T] =
     args(name).getOrElse(Json.Null).as[T].leftMap(f => s"Invalid `$name`: ${f.getMessage}")
+
+  /** A day; None = not given. */
+  private[mcp] def dayArg(args: JsonObject, name: String): Either[String, Option[LocalDate]] =
+    arg[Option[String]](args, name).flatMap(_.traverse { text =>
+      Try(LocalDate.parse(text.trim)).toEither.leftMap(_ => s"Invalid `$name`: '$text' is not a day in the form YYYY-MM-DD")
+    })
+
+  private[mcp] def field[A](either: Either[String, A]): EitherT[IO, String, A] = EitherT.fromEither[IO](either)
+
+  /** The result of a write. A refusal says that nothing was written. */
+  private[mcp] def write[A](result: IO[Either[ApiError, A]]): EitherT[IO, String, A] =
+    EitherT(result.map(_.leftMap(e => notWritten(e.message))))
+
+  private[mcp] def notWritten(reason: String): String = s"${reason.stripSuffix(".")}. Nothing was written."
 
   private[mcp] def schema(properties: (String, Json)*)(required: String*): Json =
     Json.obj(

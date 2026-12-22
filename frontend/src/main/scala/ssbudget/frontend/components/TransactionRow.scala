@@ -3,6 +3,7 @@ package ssbudget.frontend.components
 import com.raquo.laminar.api.L.*
 import ssbudget.frontend.services.ApiClient
 import ssbudget.frontend.util.{Formatting, MoneyFormatter}
+import ssbudget.frontend.{Page, Router}
 import ssbudget.shared.model.{
   BankTransaction,
   BankTransactionId,
@@ -18,7 +19,7 @@ import ssbudget.shared.rules.RuleMatcher
 import scala.concurrent.ExecutionContext.Implicits.global
 
 /** One transaction as a table row, with all its tools: the category, "+ rule", the rule badge, the note, the tags and the amount in the primary
-  * currency. The Transactions page and the Dashboard inbox both use it, so the two never drift apart.
+  * currency. The Transactions page and the Dashboard's "Recent transactions" card both use it, so the two never drift apart.
   */
 object TransactionRow {
 
@@ -32,7 +33,7 @@ object TransactionRow {
     * @param openRule
     *   opens the rule modal of the page: "+ rule" seeds it from the row, the rule badge from the rule
     * @param showAccountAndStatus
-    *   the Account and Status columns. The Dashboard inbox leaves them out
+    *   the Account and Status columns. The Dashboard card leaves them out
     * @param tags
     *   all tags, for the names on the chips and the list of "+ tag"
     * @param onTagsChanged
@@ -66,9 +67,23 @@ object TransactionRow {
           Formatting.formatDate(t.bookedAt),
           if ctx.showAccountAndStatus then s" · ${ctx.accountLabel(t.ebAccountUid)}" else "",
         ),
-        div(t.description, if t.internal then span(cls := "badge text-bg-light text-muted ms-2", "internal") else emptyNode),
+        div(
+          t.description,
+          if t.internal then span(cls := "badge text-bg-light text-muted ms-2", "internal") else emptyNode,
+          t.subscription.map { sub =>
+            a(
+              cls                      := "badge text-wrap text-decoration-none ms-2",
+              cls                      := (if sub.afterEnd then "text-bg-danger" else "text-bg-light border text-muted"),
+              dataAttr("subscription") := sub.name,
+              title                    :=
+                (if sub.afterEnd then "This subscription is marked as ended, and it was charged again" else "A payment of this subscription"),
+              Router.linkTo(Page.Subscriptions(Some(sub.id.value))),
+              if sub.afterEnd then s"${sub.name} ended" else s"↻ ${sub.name}",
+            )
+          },
+        ),
         t.remittance.filter(r => !t.counterpartyName.contains(r)).map(r => small(cls := "text-muted d-block", r)).getOrElse(emptyNode),
-        noteBlock(t, ctx.setNote),
+        NoteEditor(t.note, ctx.setNote(t.id, _)),
       ),
       td(
         cls  := s"tx-amount text-end font-monospace text-nowrap $amountCls",
@@ -117,50 +132,6 @@ object TransactionRow {
   private def statusBadge(status: TransactionStatus): HtmlElement = status match {
     case TransactionStatus.Booked  => span(cls := "badge text-bg-light text-muted", "booked")
     case TransactionStatus.Pending => span(cls := "badge text-bg-warning", "pending")
-  }
-
-  /** The note, edited in place. The row is made again when its transaction changes, so a save closes the editor and shows the new note. */
-  private def noteBlock(t: BankTransaction, setNote: (BankTransactionId, Option[String]) => Unit): Modifier[HtmlElement] = {
-    val editingNote        = Var(false)
-    val draft              = Var(t.note.getOrElse(""))
-    def commitNote(): Unit = {
-      val cleaned = Some(draft.now().trim).filter(_.nonEmpty)
-      editingNote.set(false)
-      if cleaned != t.note then setNote(t.id, cleaned) // skip a no-op write (also makes Escape-then-blur harmless)
-    }
-    child <-- editingNote.signal.map {
-      case true  =>
-        input(
-          cls         := "form-control form-control-sm mt-1",
-          placeholder := "Note…",
-          controlled(value <-- draft.signal, onInput.mapToValue --> draft.writer),
-          onMountFocus,
-          onBlur --> { _ => commitNote() },
-          onKeyDown --> { e =>
-            if e.key == "Enter" then commitNote()
-            else if e.key == "Escape" then { draft.set(t.note.getOrElse("")); editingNote.set(false) }
-          },
-        )
-      case false =>
-        t.note match {
-          case Some(n) =>
-            div(
-              cls   := "small fst-italic text-body-secondary",
-              cls   := "clickable",
-              title := "Click to edit note",
-              onClick --> { _ => editingNote.set(true) },
-              "💬 ",
-              n,
-            )
-          case None    =>
-            a(
-              cls  := "small text-muted",
-              href := "#",
-              onClick.preventDefault --> { _ => editingNote.set(true) },
-              "＋ note",
-            )
-        }
-    }
   }
 
   // The rule list made ready for matching, kept for as long as the page holds that same list. Each rule-categorized row asks for its rule; with

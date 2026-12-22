@@ -1,6 +1,7 @@
 package ssbudget.backend.service
 
 import cats.effect.IO
+import cats.implicits.*
 import ssbudget.backend.db.Repositories
 import ssbudget.shared.api.DataWarning
 import ssbudget.shared.model.Currency
@@ -9,6 +10,10 @@ import ssbudget.shared.model.Currency
   * figure with no sign is worse than a warning.
   */
 object DataHealth {
+
+  /** All warnings of the app: the faults of the data, and a subscription that was paid again after its end. */
+  def warnings(repos: Repositories, subscriptions: SubscriptionService): IO[List[DataWarning]] =
+    (warnings(repos), subscriptions.warnings).mapN(_ ++ _)
 
   def warnings(repos: Repositories): IO[List[DataWarning]] =
     for {

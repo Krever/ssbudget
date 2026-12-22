@@ -50,6 +50,9 @@ trait DataService {
     */
   def setPeriodPlannedSaving(id: PeriodId, plannedSavingCents: Long): Future[Unit]
 
+  /** Write or remove the note of a period, open or closed. Gives the period as stored. */
+  def setPeriodNote(id: PeriodId, note: Option[String]): Future[Unit]
+
   // Exchange rates (currency code -> rate to primary currency)
   def exchangeRates: Signal[Map[Currency, Double]]
 

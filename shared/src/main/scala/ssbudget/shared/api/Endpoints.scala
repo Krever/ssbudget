@@ -92,6 +92,14 @@ object Endpoints {
         .out(jsonBody[Period])
         .errorOut(ApiError.output)
 
+    /** Write or remove the note of a period, open or closed. Returns the updated period. */
+    val setNote: Secured[(PeriodId, SetPeriodNoteRequest), Period] =
+      secureEndpoint.put
+        .in("periods" / path[PeriodId]("id") / "note")
+        .in(jsonBody[SetPeriodNoteRequest])
+        .out(jsonBody[Period])
+        .errorOut(ApiError.output)
+
     /** Per-period retrospective, newest first. `limit` caps how many periods are summarized (each costs a few aggregate queries). */
     val summaries: Secured[Option[Int], List[PeriodSummary]] =
       secureEndpoint.get
@@ -212,7 +220,18 @@ object Endpoints {
     // Filtering/sorting/capping happen server-side: the browser can't hold thousands of rows. `category` = "all" | "uncategorized" | a categoryId.
     // `q` is the free-text box: diacritic-insensitive, typo-tolerant, ANDed across whitespace-separated terms, and ANDed with the other filters.
     val list: Secured[
-      (Option[String], Option[String], Option[String], Option[Boolean], Option[String], Option[Boolean], Option[Int], Option[String], Option[String]),
+      (
+          Option[String],
+          Option[String],
+          Option[String],
+          Option[Boolean],
+          Option[String],
+          Option[Boolean],
+          Option[Int],
+          Option[String],
+          Option[String],
+          Option[String],
+      ),
       TransactionListResponse,
     ] =
       secureEndpoint.get
@@ -226,6 +245,7 @@ object Endpoints {
         .in(query[Option[Int]]("limit"))
         .in(query[Option[String]]("q"))
         .in(query[Option[String]]("tag"))
+        .in(query[Option[String]]("subscription"))
         .out(jsonBody[TransactionListResponse])
         .errorOut(ApiError.output)
 
@@ -261,6 +281,57 @@ object Endpoints {
         .in("transactions" / path[BankTransactionId]("id") / "tags" / path[TagId]("tagId"))
         .out(jsonBody[BankTransaction])
         .errorOut(ApiError.output)
+  }
+
+  object subscriptions {
+    val list: Secured[Unit, SubscriptionList] =
+      secureEndpoint.get.in("subscriptions").out(jsonBody[SubscriptionList]).errorOut(ApiError.output)
+
+    /** The regular payments that are of no subscription. */
+    val unlisted: Secured[Unit, List[UnlistedCharge]] =
+      secureEndpoint.get
+        .in("subscriptions" / "unlisted")
+        .out(jsonBody[List[UnlistedCharge]])
+        .errorOut(ApiError.output)
+
+    val create: Secured[SubscriptionSettings, Subscription] =
+      secureEndpoint.post.in("subscriptions").in(jsonBody[SubscriptionSettings]).out(jsonBody[Subscription]).errorOut(ApiError.output)
+
+    val update: Secured[(SubscriptionId, SubscriptionSettings), Subscription] =
+      secureEndpoint.put
+        .in("subscriptions" / path[SubscriptionId]("id"))
+        .in(jsonBody[SubscriptionSettings])
+        .out(jsonBody[Subscription])
+        .errorOut(ApiError.output)
+
+    /** One field, so that the page does not write the others back. */
+    val setEnd: Secured[(SubscriptionId, SetSubscriptionEnd), Subscription] =
+      secureEndpoint.put
+        .in("subscriptions" / path[SubscriptionId]("id") / "end")
+        .in(jsonBody[SetSubscriptionEnd])
+        .out(jsonBody[Subscription])
+        .errorOut(ApiError.output)
+
+    /** More filters for a subscription; those that it has stay. */
+    val addFilters: Secured[(SubscriptionId, PaymentFilters), Subscription] =
+      secureEndpoint.post
+        .in("subscriptions" / path[SubscriptionId]("id") / "filters")
+        .in(jsonBody[PaymentFilters])
+        .out(jsonBody[Subscription])
+        .errorOut(ApiError.output)
+
+    val delete: Secured[SubscriptionId, Unit] =
+      secureEndpoint.delete.in("subscriptions" / path[SubscriptionId]("id")).errorOut(ApiError.output)
+
+    /** The payments that the user said are no subscription. */
+    val hidden: Secured[Unit, List[HiddenCharge]] =
+      secureEndpoint.get.in("subscriptions" / "hidden").out(jsonBody[List[HiddenCharge]]).errorOut(ApiError.output)
+
+    val hide: Secured[HideCharge, HiddenCharge] =
+      secureEndpoint.post.in("subscriptions" / "hidden").in(jsonBody[HideCharge]).out(jsonBody[HiddenCharge]).errorOut(ApiError.output)
+
+    val unhide: Secured[HiddenChargeId, Unit] =
+      secureEndpoint.delete.in("subscriptions" / "hidden" / path[HiddenChargeId]("id")).errorOut(ApiError.output)
   }
 
   object loans {
@@ -445,6 +516,17 @@ object Endpoints {
     periods.startNew,
     periods.setExpectedEnd,
     periods.setPlannedSaving,
+    periods.setNote,
+    subscriptions.list,
+    subscriptions.unlisted,
+    subscriptions.create,
+    subscriptions.update,
+    subscriptions.setEnd,
+    subscriptions.addFilters,
+    subscriptions.delete,
+    subscriptions.hidden,
+    subscriptions.hide,
+    subscriptions.unhide,
     savings.periodBaselines,
     exchangeRates.getAll,
     warnings.list,
@@ -546,6 +628,13 @@ object Endpoints {
         baseEndpoint.put
           .in("periods" / path[PeriodId]("id") / "planned-saving")
           .in(jsonBody[SetPeriodPlannedSavingRequest])
+          .out(jsonBody[Period])
+          .errorOut(ApiError.output)
+
+      val setNote: Client[(PeriodId, SetPeriodNoteRequest), Period] =
+        baseEndpoint.put
+          .in("periods" / path[PeriodId]("id") / "note")
+          .in(jsonBody[SetPeriodNoteRequest])
           .out(jsonBody[Period])
           .errorOut(ApiError.output)
 
@@ -661,6 +750,7 @@ object Endpoints {
             Option[Int],
             Option[String],
             Option[String],
+            Option[String],
         ),
         TransactionListResponse,
       ] =
@@ -675,6 +765,7 @@ object Endpoints {
           .in(query[Option[Int]]("limit"))
           .in(query[Option[String]]("q"))
           .in(query[Option[String]]("tag"))
+          .in(query[Option[String]]("subscription"))
           .out(jsonBody[TransactionListResponse])
           .errorOut(ApiError.output)
 
@@ -706,6 +797,57 @@ object Endpoints {
           .in("transactions" / path[BankTransactionId]("id") / "tags" / path[TagId]("tagId"))
           .out(jsonBody[BankTransaction])
           .errorOut(ApiError.output)
+    }
+
+    object subscriptions {
+      val list: Client[Unit, SubscriptionList] =
+        baseEndpoint.get.in("subscriptions").out(jsonBody[SubscriptionList]).errorOut(ApiError.output)
+
+      /** The regular payments that are of no subscription. */
+      val unlisted: Client[Unit, List[UnlistedCharge]] =
+        baseEndpoint.get
+          .in("subscriptions" / "unlisted")
+          .out(jsonBody[List[UnlistedCharge]])
+          .errorOut(ApiError.output)
+
+      val create: Client[SubscriptionSettings, Subscription] =
+        baseEndpoint.post.in("subscriptions").in(jsonBody[SubscriptionSettings]).out(jsonBody[Subscription]).errorOut(ApiError.output)
+
+      val update: Client[(SubscriptionId, SubscriptionSettings), Subscription] =
+        baseEndpoint.put
+          .in("subscriptions" / path[SubscriptionId]("id"))
+          .in(jsonBody[SubscriptionSettings])
+          .out(jsonBody[Subscription])
+          .errorOut(ApiError.output)
+
+      /** One field, so that the page does not write the others back. */
+      val setEnd: Client[(SubscriptionId, SetSubscriptionEnd), Subscription] =
+        baseEndpoint.put
+          .in("subscriptions" / path[SubscriptionId]("id") / "end")
+          .in(jsonBody[SetSubscriptionEnd])
+          .out(jsonBody[Subscription])
+          .errorOut(ApiError.output)
+
+      /** More filters for a subscription; those that it has stay. */
+      val addFilters: Client[(SubscriptionId, PaymentFilters), Subscription] =
+        baseEndpoint.post
+          .in("subscriptions" / path[SubscriptionId]("id") / "filters")
+          .in(jsonBody[PaymentFilters])
+          .out(jsonBody[Subscription])
+          .errorOut(ApiError.output)
+
+      val delete: Client[SubscriptionId, Unit] =
+        baseEndpoint.delete.in("subscriptions" / path[SubscriptionId]("id")).errorOut(ApiError.output)
+
+      /** The payments that the user said are no subscription. */
+      val hidden: Client[Unit, List[HiddenCharge]] =
+        baseEndpoint.get.in("subscriptions" / "hidden").out(jsonBody[List[HiddenCharge]]).errorOut(ApiError.output)
+
+      val hide: Client[HideCharge, HiddenCharge] =
+        baseEndpoint.post.in("subscriptions" / "hidden").in(jsonBody[HideCharge]).out(jsonBody[HiddenCharge]).errorOut(ApiError.output)
+
+      val unhide: Client[HiddenChargeId, Unit] =
+        baseEndpoint.delete.in("subscriptions" / "hidden" / path[HiddenChargeId]("id")).errorOut(ApiError.output)
     }
 
     object loans {

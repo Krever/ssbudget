@@ -49,6 +49,7 @@ object Routes {
     val periods           = new PeriodService(repos, clock)
     val archive           = new PeriodArchiveService(repos, categorySummaries, periods, clock)
     val loans             = new LoanService(repos, clock)
+    val subscriptions     = new SubscriptionService(repos, loans, clock)
     val accounts          = new AccountService(repos, clock)
     val categories        = new CategoryService(repos, categorySummaries, ruleEngine, clock)
     val details           = new TransactionDetails(repos)
@@ -92,6 +93,7 @@ object Routes {
       route(Endpoints.periods.startNew)(asOf => periods.startNew(asOf)),
       route(Endpoints.periods.setExpectedEnd)((id, req) => periods.setExpectedEnd(id, req.expectedEnd)),
       route(Endpoints.periods.setPlannedSaving)((id, req) => periods.setPlannedSaving(id, req.plannedSavingCents)),
+      route(Endpoints.periods.setNote)((id, req) => periods.setNote(id, req.note)),
       read(Endpoints.periods.summaries)(limit => periods.summaries(limit)),
       read(Endpoints.periods.freeMoneyHistory)(_ => budgetSnapshots.history),
       route(Endpoints.periods.dashboard)(archive.dashboard),
@@ -99,7 +101,7 @@ object Routes {
       read(Endpoints.savings.periodBaselines)(_ => periods.baselines),
       // Exchange rates (all rates to primary currency)
       read(Endpoints.exchangeRates.getAll)(_ => currencyService.latestRates),
-      read(Endpoints.warnings.list)(_ => DataHealth.warnings(repos)),
+      read(Endpoints.warnings.list)(_ => DataHealth.warnings(repos, subscriptions)),
       // Currency settings
       read(Endpoints.currencies.getSettings)(_ => currencyService.getSettings()),
       route(Endpoints.currencies.enable)(dto => currencyService.enableCurrency(dto.code)),
@@ -125,8 +127,8 @@ object Routes {
       read(Endpoints.jobs.list)(_ => importJobService.listRecent),
       route(Endpoints.jobs.get)(id => importJobService.get(id).map(_.toRight(ApiError.notFound(s"Import job not found: ${id.value}")))),
       // Transactions
-      read(Endpoints.transactions.list) { case (acc, month, cat, hide, sort, asc, limit, q, tag) =>
-        transactions.list(acc, month, cat, hide, sort, asc, limit, q, tag)
+      read(Endpoints.transactions.list) { case (acc, month, cat, hide, sort, asc, limit, q, tag, subscription) =>
+        transactions.list(acc, month, cat, hide, sort, asc, limit, q, tag, subscription)
       },
       read(Endpoints.transactions.months)(_ => repos.bankTransactions.distinctMonths()),
       route(Endpoints.transactions.setCategory) { case (id, dto) =>
@@ -135,6 +137,17 @@ object Routes {
       route(Endpoints.transactions.setNote) { case (id, dto) => transactions.setNote(id, dto) },
       route(Endpoints.transactions.addTag) { case (id, tagId) => tags.tagOne(id, tagId) },
       route(Endpoints.transactions.removeTag) { case (id, tagId) => tags.untagOne(id, tagId) },
+      // Subscriptions
+      read(Endpoints.subscriptions.list)(_ => subscriptions.list),
+      read(Endpoints.subscriptions.unlisted)(_ => subscriptions.unlistedCharges),
+      route(Endpoints.subscriptions.create)(subscriptions.create),
+      route(Endpoints.subscriptions.update) { case (id, dto) => subscriptions.update(id, dto) },
+      route(Endpoints.subscriptions.setEnd) { case (id, dto) => subscriptions.setEnd(id, dto.endedOn) },
+      route(Endpoints.subscriptions.addFilters) { case (id, more) => subscriptions.addFilters(id, more) },
+      route(Endpoints.subscriptions.delete)(subscriptions.delete),
+      read(Endpoints.subscriptions.hidden)(_ => subscriptions.hidden),
+      route(Endpoints.subscriptions.hide)(subscriptions.hide),
+      route(Endpoints.subscriptions.unhide)(subscriptions.unhide),
       // Loans
       read(Endpoints.loans.list)(_ => loans.live),
       route(Endpoints.loans.delete)(loans.delete),

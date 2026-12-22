@@ -70,7 +70,7 @@ class LoansToolsSpec extends RepositorySpec {
       (result.get[Boolean]("isError").toOption.get, io.circe.parser.parse(text).getOrElse(Json.fromString(text)))
     }
 
-  "tools/list has the ten tools of loans and investments, and no delete" in {
+  "tools/list has the ten tools of loans and investments, and no delete of a loan or an account" in {
     for {
       (_, app) <- fixtures
       json     <- send(app, rpc("tools/list"))
@@ -78,7 +78,7 @@ class LoansToolsSpec extends RepositorySpec {
       val names = json.hcursor.downField("result").downField("tools").as[List[JsonObject]].toOption.get.flatMap(_("name")).flatMap(_.asString).toSet
       names should contain allOf ("list_loans", "preview_loan_payments", "create_loan", "update_loan", "set_loan_rate", "add_loan_statement")
       names should contain allOf ("create_investment_account", "set_investment_estimated", "add_investment_statement", "link_transfer_category")
-      names.filter(_.startsWith("delete")) shouldBe Set("delete_rule")
+      names.filter(_.startsWith("delete")) shouldBe Set("delete_rule", "delete_subscription")
     }
   }
 
@@ -154,14 +154,14 @@ class LoansToolsSpec extends RepositorySpec {
     }
   }
 
-  "prompts/list has the three procedures, and the instructions name the new one" in {
+  "prompts/list has the procedures, and the instructions name the new one" in {
     for {
       (_, app) <- fixtures
       json     <- send(app, rpc("prompts/list"))
       init     <- send(app, rpc("initialize", Json.obj("protocolVersion" := "2025-03-26")))
     } yield {
       val names = json.hcursor.downField("result").downField("prompts").as[List[JsonObject]].toOption.get.flatMap(_("name")).flatMap(_.asString)
-      names.toSet shouldBe Set("categorize_transactions", "tag_transactions", "set_up_from_statement", "set_up_budget")
+      names.toSet shouldBe Set("categorize_transactions", "tag_transactions", "set_up_from_statement", "set_up_budget", "review_subscriptions")
       init.hcursor.downField("result").get[String]("instructions").toOption.get should include("set_up_from_statement")
     }
   }

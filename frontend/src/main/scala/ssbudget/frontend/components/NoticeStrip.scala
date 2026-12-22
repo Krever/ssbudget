@@ -4,8 +4,6 @@ import com.raquo.laminar.api.L.*
 import ssbudget.frontend.{Page, Router}
 import ssbudget.frontend.services.{ApiClient, Notices}
 
-import scala.concurrent.ExecutionContext.Implicits.global
-
 /** The strip above every page for what must not stay hidden: a write that failed (until dismissed) and warnings about the data (while they are true).
   * It takes no room when there is nothing to say.
   */
@@ -15,7 +13,7 @@ object NoticeStrip {
     div(
       // Read on mount and on each page change: a rate refresh or a sync elsewhere can make a warning true or false. With no answer the strip
       // stays as it was.
-      Router.currentPageSignal.distinctBy(Page.kindOf) --> { _ => apiClient.warnings.list().foreach(Notices.warnings.set) },
+      Router.currentPageSignal.distinctBy(Page.kindOf) --> { _ => Notices.reloadWarnings(apiClient) },
       cls := "notice-strip mx-auto",
       cls := "page-max",
       children <-- Notices.failures.signal.map(_.map { failure =>

@@ -12,15 +12,14 @@ import ssbudget.backend.search.TransactionSearch
 import ssbudget.backend.service.{TagService, TransactionDetails}
 import ssbudget.shared.model.*
 
-import java.time.{LocalDate, ZoneOffset}
-import scala.util.Try
+import java.time.ZoneOffset
 
 /** The MCP tools for tags. A token can read ANY transaction (by days and text) and write tags: make, rename, put on and take off. It cannot delete a
   * tag; that is done in the app. The owner decided this on 2026-11-30. All writes go through [[TagService]], the same code that the web UI calls.
   */
 final class TaggingTools(repos: Repositories, tags: TagService, details: TransactionDetails) {
 
-  import CategorizationTools.{ToolResult, arg, schema}
+  import CategorizationTools.{ToolResult, arg, dayArg, schema}
   import TaggingTools.*
 
   private val transactionIds = Json.obj(
@@ -104,19 +103,13 @@ final class TaggingTools(repos: Repositories, tags: TagService, details: Transac
     (for {
       tagId <- EitherT.fromEither[IO](arg[TagId](args, "tagId"))
       ids   <- EitherT.fromEither[IO](arg[List[BankTransactionId]](args, "transactionIds"))
-      count <- EitherT(write(tagId, ids).map(_.left.map(e => s"${e.message}. Nothing was written.")))
+      count <- CategorizationTools.write(write(tagId, ids))
     } yield Json.obj(field := count)).value
-
-  private def day(args: JsonObject, name: String): Either[String, Option[LocalDate]] =
-    arg[Option[String]](args, name).flatMap {
-      case None       => Right(None)
-      case Some(text) => Try(LocalDate.parse(text.trim)).toEither.bimap(_ => s"Invalid `$name`: '$text' is not a day in the form YYYY-MM-DD", Some(_))
-    }
 
   private def findTransactions(args: JsonObject): ToolResult = {
     val parsed = for {
-      from     <- day(args, "from")
-      to       <- day(args, "to")
+      from     <- dayArg(args, "from")
+      to       <- dayArg(args, "to")
       _        <- (from, to) match {
                     case (Some(f), Some(t)) if f.isAfter(t) => Left(s"`from` ($f) is after `to` ($t)")
                     case _                                  => Right(())
@@ -230,6 +223,7 @@ object TaggingTools {
         "category"         := tx.categoryId.map(c => names.categories.getOrElse(c, c.value)),
         "internal"         := Option.when(tx.internal)(true),
         "note"             := tx.note,
+        "subscription"     := tx.subscription.map(_.name),
       )
       .dropNullValues
       .deepMerge(Json.obj("tags" := tx.tagIds.map(t => names.tags.getOrElse(t, t.value))))

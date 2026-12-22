@@ -1,5 +1,7 @@
 package ssbudget.frontend.components
 
+import scala.util.Try
+
 enum LoadingState[+T] {
   case Loading
   case Loaded(data: T)
@@ -31,4 +33,10 @@ enum LoadingState[+T] {
     case Error(_) => true
     case _        => false
   }
+}
+
+object LoadingState {
+
+  /** The state after a request ended. */
+  def of[T](result: Try[T]): LoadingState[T] = result.fold(ex => Error(ex.getMessage), Loaded(_))
 }

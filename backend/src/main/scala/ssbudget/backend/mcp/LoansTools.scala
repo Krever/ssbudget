@@ -9,7 +9,6 @@ import io.circe.syntax.*
 import ssbudget.backend.db.Repositories
 import ssbudget.backend.db.repository.TransactionFilter
 import ssbudget.backend.service.{AccountReads, AccountService, AppClock, LoanService}
-import ssbudget.shared.api.ApiError
 import ssbudget.shared.model.*
 
 import java.time.LocalDate
@@ -22,7 +21,7 @@ import scala.util.Try
   */
 final class LoansTools(repos: Repositories, loans: LoanService, accounts: AccountService, clock: AppClock) {
 
-  import CategorizationTools.{ToolResult, arg, schema}
+  import CategorizationTools.{ToolResult, arg, dayArg, field, schema, write}
   import LoansTools.*
 
   private val text  = Json.obj("type" := "string")
@@ -114,7 +113,7 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
           cur    <- field(arg[String](args, "currency").map(c => Currency(c.trim.toUpperCase)))
           text   <- field(arg[String](args, "paymentText"))
           rate   <- field(arg[String](args, "annualRatePercent").flatMap(percentBp))
-          from   <- field(dayArg(args, "statementDate"))
+          from   <- field(requiredDay(args, "statementDate"))
           owed   <- field(arg[String](args, "principal").flatMap(cents))
           basis  <- field(basisArg(args).map(_.getOrElse(LoanInterestBasis.Daily)))
           charge <- field(arg[Option[String]](args, "chargePerPayment").flatMap(_.traverse(cents)).map(_.getOrElse(0L)))
@@ -158,7 +157,7 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
       run = args =>
         (for {
           id   <- field(arg[LoanId](args, "loanId"))
-          from <- field(dayArg(args, "from"))
+          from <- field(requiredDay(args, "from"))
           rate <- field(arg[String](args, "annualRatePercent").flatMap(percentBp))
           _    <- write(loans.setRate(id, from, rate))
         } yield Json.obj("loanId" := id, "from" := from.toString, "annualRateBp" := rate)).value,
@@ -172,7 +171,7 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
       run = args =>
         (for {
           id   <- field(arg[LoanId](args, "loanId"))
-          on   <- field(dayArg(args, "date"))
+          on   <- field(requiredDay(args, "date"))
           owed <- field(arg[String](args, "principal").flatMap(cents))
           note <- field(arg[Option[String]](args, "note"))
           s    <- write(loans.addStatement(id, on, owed, note))
@@ -189,7 +188,7 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
           name  <- field(arg[String](args, "name"))
           cur   <- field(arg[String](args, "currency").map(c => Currency(c.trim.toUpperCase)))
           value <- field(arg[String](args, "value").flatMap(cents))
-          on    <- field(dayArg(args, "date"))
+          on    <- field(requiredDay(args, "date"))
           acc   <- write(accounts.createInvestment(name, cur, value, on))
         } yield Json.obj("id" := acc.id, "name" := acc.name)).value,
     ),
@@ -214,7 +213,7 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
       run = args =>
         (for {
           id    <- field(arg[AccountId](args, "accountId"))
-          on    <- field(dayArg(args, "date"))
+          on    <- field(requiredDay(args, "date"))
           value <- field(arg[String](args, "value").flatMap(cents))
           acc   <- write(accounts.addStatement(id, value, on))
         } yield Json.obj("id" := acc.id, "value" := amount(value), "date" := on.toString)).value,
@@ -245,7 +244,7 @@ final class LoansTools(repos: Repositories, loans: LoanService, accounts: Accoun
       catId    <- field(arg[CategoryId](args, "categoryId"))
       accId    <- field(arg[Option[AccountId]](args, "accountId"))
       preview  <- field(arg[Option[Boolean]](args, "preview").map(_.getOrElse(false)))
-      since    <- field(arg[Option[String]](args, "since").flatMap(_.traverse(t => dayArg(JsonObject("since" -> Json.fromString(t)), "since"))))
+      since    <- field(dayArg(args, "since"))
       category <- EitherT.fromOptionF(repos.categories.findById(catId), s"Category not found: ${catId.value}")
       account  <- accId.traverse(id => EitherT.fromOptionF(repos.accounts.findById(id), s"Account not found: ${id.value}"))
       _        <-
@@ -273,15 +272,8 @@ object LoansTools {
 
   val MaxPreview = 40
 
-  private def field[A](either: Either[String, A]): EitherT[IO, String, A] = EitherT.fromEither[IO](either)
-
-  private def write[A](result: IO[Either[ApiError, A]]): EitherT[IO, String, A] =
-    EitherT(result.map(_.left.map(e => s"${e.message}. Nothing was written.")))
-
-  private def dayArg(args: JsonObject, name: String): Either[String, LocalDate] =
-    CategorizationTools
-      .arg[String](args, name)
-      .flatMap(t => Try(LocalDate.parse(t.trim)).toEither.leftMap(_ => s"Invalid `$name`: '$t' is not a day"))
+  private def requiredDay(args: JsonObject, name: String): Either[String, LocalDate] =
+    CategorizationTools.dayArg(args, name).flatMap(_.toRight(s"Invalid `$name`: a day is needed"))
 
   private[mcp] def cents(text: String): Either[String, Long] =
     Try((BigDecimal(text.trim.replace(",", ".")) * 100).setScale(0, BigDecimal.RoundingMode.HALF_UP).toLongExact).toEither.leftMap(_ =>

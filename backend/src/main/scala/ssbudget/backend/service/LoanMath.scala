@@ -113,7 +113,7 @@ object LoanMath {
           .sortBy(e => (e.fold(_.day, _.onDate).toEpochDay, e.isRight))
         val start     = Step(first.onDate, None, 0L, first.principalCents, estimated = false)
         // The day the interest of the next payment counts from: the last payment on or before the first statement, else the statement.
-        val lastPaid  = pays.filterNot(_.day.isAfter(first.onDate)).lastOption.fold(first.onDate)(_.day)
+        val lastPaid  = upToFirst.lastOption.fold(first.onDate)(_.day)
         val forward   = events
           .foldLeft((List(start), lastPaid)) { case ((acc, paidOn), e) =>
             val last = acc.head

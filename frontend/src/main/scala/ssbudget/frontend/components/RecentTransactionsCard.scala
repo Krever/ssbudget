@@ -73,18 +73,20 @@ object RecentTransactionsCard {
 
     // With the switch on, a category takes the row out of the backlog: drop it at once, then load again to bring the next one up and keep the
     // count true. With it off, the row stays and shows its new category at once. On a failure the load puts the row back as it was.
-    def setCategory(id: BankTransactionId, categoryId: Option[CategoryId]): Unit =
+    def setCategory(id: BankTransactionId, categoryId: Option[CategoryId]): Unit = {
+      def write(): Unit = dataService.setTransactionCategory(id, categoryId).onComplete(_ => loadTransactions())
       if onlyUncategorized.now() then {
         if categoryId.isDefined then {
           txVar.update(_.filterNot(_.id == id))
-          dataService.setTransactionCategory(id, categoryId).onComplete(_ => loadTransactions())
+          write()
         }
       } else {
         txVar.update(_.map { t =>
           if t.id == id then t.copy(categoryId = categoryId, categorySource = categoryId.map(_ => CategorySource.Manual)) else t
         })
-        dataService.setTransactionCategory(id, categoryId).onComplete(_ => loadTransactions())
+        write()
       }
+    }
 
     // A note does not take the row out of the backlog: the row stays, with its note.
     def setNote(id: BankTransactionId, note: Option[String]): Unit =

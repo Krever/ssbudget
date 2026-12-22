@@ -64,6 +64,7 @@ final class ArchivedDataService(d: PeriodDashboard) extends DataService {
   override def startNewPeriod(asOf: Option[LocalDate]): Future[Unit]                                           = readOnly
   override def setPeriodExpectedEnd(id: PeriodId, expectedEnd: LocalDate): Future[Unit]                        = readOnly
   override def setPeriodPlannedSaving(id: PeriodId, plannedSavingCents: Long): Future[Unit]                    = readOnly
+  override def setPeriodNote(id: PeriodId, note: Option[String]): Future[Unit]                                 = readOnly
   override def enableCurrency(code: String): Future[Unit]                                                      = readOnly
   override def disableCurrency(code: String): Future[Unit]                                                     = readOnly
   override def setPrimaryCurrency(code: String): Future[Unit]                                                  = readOnly
