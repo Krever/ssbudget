@@ -129,6 +129,12 @@ body {
   font-weight: 400;
 }
 
+/* A small line of words and not of one figure ("est. · statement Nov 27, 2026"). On a phone it wraps: on one line it makes the column of the
+   amounts wider than the page has room for. */
+@media (max-width: 767.98px) {
+  .ledger-sub-long { white-space: normal; }
+}
+
 .ledger-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));

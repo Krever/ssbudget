@@ -447,7 +447,7 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
           ),
       ),
       div(
-        cls := "card-body p-0",
+        cls := "card-body p-0 table-responsive-md",
         // The sync outcome belongs next to the balances it changed, not squeezed into the header where a long message wraps the buttons.
         child.maybe <-- syncMessage.signal.map(_.map { case (ok, msg) =>
           div(
@@ -526,7 +526,7 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
             ),
           ),
           div(
-            cls := "card-body p-0",
+            cls := "card-body p-0 table-responsive-md",
             table(
               cls := "table table-sm table-hover mb-0 accounts-ledger",
               thead(tr(th(), th(cls := "text-end", child.text <-- dataService.primaryCurrency.map(c => s"Owed, ${c.code}")))),
@@ -566,7 +566,7 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
                 Option.when(st.estimated)(st.statement.fold("est.")(s => s"est. · statement ${day(s.onDate)}")),
               ).flatten match {
                 case Nil   => emptyNode
-                case parts => span(cls := "ledger-sub", parts.mkString(" · "))
+                case parts => span(cls := "ledger-sub ledger-sub-long", parts.mkString(" · "))
               },
             ),
           )
@@ -660,7 +660,7 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
           Option.when(a.currency != primary)(span(cls := "ledger-sub", MoneyFormatter.formatSimple(a.balance))),
           // An estimated account: its last statement plus what was moved into it since.
           Option.when(a.isEstimated)(
-            span(cls := "ledger-sub", a.balanceUpdatedAt.fold("est.")(t => s"est. · statement ${Formatting.formatDate(t)}")),
+            span(cls := "ledger-sub ledger-sub-long", a.balanceUpdatedAt.fold("est.")(t => s"est. · statement ${Formatting.formatDate(t)}")),
           ),
         )
 

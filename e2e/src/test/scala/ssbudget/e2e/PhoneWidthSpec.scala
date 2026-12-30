@@ -3,7 +3,15 @@ package ssbudget.e2e
 import cats.effect.unsafe.implicits.global
 import org.openqa.selenium.chrome.ChromeDriver
 import ssbudget.shared.model.{
+  Account,
+  AccountId,
+  AccountRole,
+  BalanceSource,
   Currency,
+  Loan,
+  LoanId,
+  LoanRate,
+  LoanStatement,
   PaymentFilter,
   PaymentFilters,
   Subscription,
@@ -71,6 +79,30 @@ class PhoneWidthSpec extends E2ESpec {
     val tag        = Tag(TagId("phone-tag"), "Łódź weekend", Instant.now())
     TestServers.repos.tags.create(tag).unsafeRunSync()
     TestServers.repos.tags.link(tag.id, List(eur.id), Instant.now()).unsafeRunSync()
+    seedWideLedgers()
+  }
+
+  /** The widest rows of the Dashboard's ledgers: a foreign savings account with a change, an estimated investment and a loan, each with its small
+    * line under the amount.
+    */
+  private def seedWideLedgers(): Unit = {
+    val repos      = TestServers.repos
+    val statement  = TransactionSeed.daysAgo(40)
+    val savings    =
+      Account(AccountId("phone-savings"), "Oszczednosciowe EUR", Currency.EUR, AccountRole.Savings, 150000L, BalanceSource.Manual, Some(statement))
+    val investment =
+      Account(AccountId("phone-ike"), "IKZE (Emerytura 2045)", Currency.PLN, AccountRole.Investment, 785117L, BalanceSource.Manual, Some(statement))
+    val loan       = Loan(LoanId("phone-loan"), "Mortgage (mBank)", Currency.PLN, "PHONELOAN1", Instant.now(), None, amountCents = Some(80000000L))
+    val day        = LocalDate.now(ZoneOffset.UTC).minusDays(40)
+    val seeded     = for {
+      _ <- repos.accounts.createWithOpeningBalance(savings, statement)
+      _ <- repos.accounts.setBalance(savings.id, 210000L, BalanceSource.Manual, Instant.now())
+      _ <- repos.accounts.createWithOpeningBalance(investment, statement)
+      _ <- repos.accounts.setEstimated(investment.id, true)
+      _ <- repos.loans.create(loan, LoanRate(day, 600), LoanStatement(day, 72336113L, None, None), Instant.now())
+    } yield ()
+    seeded.unsafeRunSync()
+    val _          = TransactionSeed.addTransaction("BANK PHONELOAN1 RATA", -400000, bookedAt = TransactionSeed.daysAgo(10))
   }
 
   /** The width of the page and of its view, once the page shows `marker` (a text that the seed is sure to put there, so the rows that can be too wide
@@ -108,6 +140,18 @@ class PhoneWidthSpec extends E2ESpec {
       ("/settings", "Settings", "MCP access"),
     )
     pages.flatMap { case (path, title, marker) => measure(path, title, marker) } shouldBe Nil
+  }
+
+  "The ledgers of the Dashboard" should "fit their cards at the width of a phone, with no scroll inside the card" in {
+    cdp("Emulation.setDeviceMetricsOverride", Map("width" -> 390, "height" -> 844, "deviceScaleFactor" -> 1, "mobile" -> false))
+    openDashboard()
+    List("Accounts" -> "IKZE (Emerytura 2045)", "Loans" -> "Mortgage (mBank)").foreach { case (title, marker) =>
+      val card  = findCard(title)
+      textShouldAppear(card, marker)
+      textShouldAppear(card, "est. · statement")
+      val table = card.findElement(org.openqa.selenium.By.cssSelector(".accounts-ledger"))
+      withClue(s"$title: ")(table.getSize.width should be <= card.getSize.width)
+    }
   }
 
   /** True when the centre of `el` is on screen and nothing covers it: a list cut off by a box that scrolls fails here. */
