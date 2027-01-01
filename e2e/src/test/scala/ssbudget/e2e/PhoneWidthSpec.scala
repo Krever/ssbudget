@@ -142,9 +142,13 @@ class PhoneWidthSpec extends E2ESpec {
     pages.flatMap { case (path, title, marker) => measure(path, title, marker) } shouldBe Nil
   }
 
-  "The ledgers of the Dashboard" should "fit their cards at the width of a phone, with no scroll inside the card" in {
-    cdp("Emulation.setDeviceMetricsOverride", Map("width" -> 390, "height" -> 844, "deviceScaleFactor" -> 1, "mobile" -> false))
+  "The ledgers of the Dashboard" should "fit their cards at the width of a small phone (360 px), with no scroll inside the card" in {
+    cdp("Emulation.setDeviceMetricsOverride", Map("width" -> 360, "height" -> 844, "deviceScaleFactor" -> 1, "mobile" -> false))
     openDashboard()
+    // The words that a phone leaves out keep the header of the card on one line.
+    val header = findCard("Accounts").findElement(org.openqa.selenium.By.cssSelector(".card-header"))
+    header.getText should not include "Balances"
+    header.getSize.height should be < 45
     List("Accounts" -> "IKZE (Emerytura 2045)", "Loans" -> "Mortgage (mBank)").foreach { case (title, marker) =>
       val card  = findCard(title)
       textShouldAppear(card, marker)

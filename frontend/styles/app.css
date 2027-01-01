@@ -133,6 +133,8 @@ body {
    amounts wider than the page has room for. */
 @media (max-width: 767.98px) {
   .ledger-sub-long { white-space: normal; }
+  /* The small lines under an amount set the width of its column: a little smaller, the ledger fits a phone of 360 px. */
+  .ledger-num .ledger-sub { font-size: 0.78rem; }
 }
 
 .ledger-summary {

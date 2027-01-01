@@ -395,6 +395,9 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
     )
   }
 
+  /** Words that a phone leaves out, so that the line stays one line there. */
+  private def wideOnly(words: String): HtmlElement = span(cls := "d-none d-md-inline", words)
+
   private def accountsCard(): HtmlElement = {
     div(
       cls := "card mb-3",
@@ -409,14 +412,14 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
         if readOnly then emptyNode
         else
           div(
-            cls := "btn-group btn-group-sm",
+            cls := "btn-group btn-group-sm text-nowrap",
             button(
               cls   := "btn btn-outline-primary py-0",
               title := "Sync balances and import new transactions from all connected banks",
               disabled <-- syncingBanks.signal,
               child <-- syncingBanks.signal.map { syncing =>
                 if syncing then span(span(cls := "spinner-border spinner-border-sm me-1"), "Syncing...")
-                else span("Sync banks")
+                else span("Sync", wideOnly(" banks"))
               },
               onClick --> { _ => syncBanks() },
             ),
@@ -440,7 +443,8 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
               else
                 button(
                   cls := "btn btn-sm btn-outline-primary py-0",
-                  "Edit Balances",
+                  "Edit",
+                  wideOnly(" Balances"),
                   onClick --> { _ => startEditingBalances() },
                 )
             },
@@ -627,7 +631,7 @@ final class DashboardView(dataService: DataService, archive: Option[ssbudget.sha
       tr(
         cls                     := "ledger-group",
         dataAttr("group-total") := key,
-        td(label, span(cls := "ledger-count", s"${group.size} ${if group.size == 1 then "account" else "accounts"}")),
+        td(label, span(cls := "ledger-count", group.size.toString, wideOnly(if group.size == 1 then " account" else " accounts"))),
         td(cls := "ledger-num", groupChange.filter(_ != 0).map(signedSpan)),
         td(cls := "ledger-num", MoneyFormatter.formatBare(group.map(balance).sum)),
       )
